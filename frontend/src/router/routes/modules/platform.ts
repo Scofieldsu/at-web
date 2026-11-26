@@ -1,9 +1,9 @@
 import type { AppRouteModule } from '@/router/types';
 import { LAYOUT } from '@/router/constant';
 
-// RPA 自动化测试平台业务路由
-// 方案 A：按测试工作流重新分组，从环境准备 → 消息模拟 → 测试执行 → 质量归档 → 分布式 → 系统配置
-// 配色约定：一级菜单 meta.color 按语义分配（与页面区块标题 tint 色一致），菜单 logo 与页面标题一致且不重复。
+// 自动化测试平台业务路由
+// 按测试工作流分组：环境准备 → 消息模拟 → 测试执行 → 系统配置
+// 配色约定：一级菜单 meta.color 按语义分配（与页面区块标题 tint 色一致）
 
 // ==================== 总览（顶层直达，无子菜单） ====================
 const dashboard: AppRouteModule = {
@@ -16,7 +16,7 @@ const dashboard: AppRouteModule = {
     icon: 'ant-design:fund-outlined',
     title: '总览',
     color: '#6366f1',
-    hideChildrenInMenu: true,  // 隐藏子菜单，点击直达
+    hideChildrenInMenu: true, // 隐藏子菜单，点击直达
   },
   children: [
     {
@@ -33,32 +33,44 @@ const prepare: AppRouteModule = {
   path: '/prepare',
   name: 'Prepare',
   component: LAYOUT,
-  redirect: '/prepare/env',
-  meta: { orderNo: 20, icon: 'ant-design:tool-outlined', title: '环境准备', color: '#30a46c' },
+  redirect: '/prepare/home',
+  meta: {
+    orderNo: 20,
+    icon: 'ant-design:tool-outlined',
+    title: '环境准备',
+    color: '#30a46c',
+    hideChildrenInMenu: true,
+  },
   children: [
+    {
+      path: 'home',
+      name: 'PrepareHome',
+      component: () => import('@/views/platform/PrepareHome.vue'),
+      meta: { title: '环境准备', icon: 'ant-design:tool-outlined' },
+    },
     {
       path: 'env',
       name: 'EnvUsers',
-      component: () => import('@/views/platform/EnvUsers.vue'),
-      meta: { title: '安装与账号', icon: 'ant-design:download-outlined' },
+      redirect: { path: '/prepare/home', query: { tab: 'env' } },
+      meta: { title: '安装与账号', hideMenu: true },
     },
     {
       path: 'proxy',
       name: 'ProxyRules',
-      component: () => import('@/views/platform/ProxyRules.vue'),
-      meta: { title: '代理与规则', icon: 'ant-design:global-outlined' },
+      redirect: { path: '/prepare/home', query: { tab: 'proxy' } },
+      meta: { title: '代理与规则', hideMenu: true },
     },
     {
       path: 'machines',
       name: 'PrepareMachines',
-      component: () => import('@/views/platform/distributed/machines.vue'),
-      meta: { title: '机器管理', icon: 'ant-design:cloud-server-outlined' },
+      redirect: { path: '/prepare/home', query: { tab: 'machines' } },
+      meta: { title: '机器管理', hideMenu: true },
     },
     {
       path: 'android-debug',
       name: 'AndroidDebug',
-      component: () => import('@/views/platform/android-debug/index.vue'),
-      meta: { title: 'Android 调试', icon: 'ant-design:mobile-outlined' },
+      redirect: { path: '/prepare/home', query: { tab: 'android' } },
+      meta: { title: 'Android 调试', hideMenu: true },
     },
   ],
 };
@@ -68,32 +80,44 @@ const message: AppRouteModule = {
   path: '/message',
   name: 'Message',
   component: LAYOUT,
-  redirect: '/message/send',
-  meta: { orderNo: 30, icon: 'ant-design:message-outlined', title: '消息模拟', color: '#f76b15' },
+  redirect: '/message/home',
+  meta: {
+    orderNo: 30,
+    icon: 'ant-design:message-outlined',
+    title: '消息模拟',
+    color: '#0090ff',
+    hideChildrenInMenu: true,
+  },
   children: [
+    {
+      path: 'home',
+      name: 'MessageHome',
+      component: () => import('@/views/platform/MessageHome.vue'),
+      meta: { title: '消息模拟', icon: 'ant-design:message-outlined' },
+    },
     {
       path: 'send',
       name: 'MessageSend',
-      component: () => import('@/views/platform/MessageSend.vue'),
-      meta: { title: '消息发送', icon: 'ant-design:send-outlined' },
+      redirect: { path: '/message/home', query: { tab: 'send' } },
+      meta: { title: '消息发送', hideMenu: true },
     },
     {
       path: 'inject',
       name: 'MessageInject',
-      component: () => import('@/views/platform/InjectMessage.vue'),
-      meta: { title: '消息注入', icon: 'ant-design:enter-outlined' },
+      redirect: { path: '/message/home', query: { tab: 'inject' } },
+      meta: { title: '消息注入', hideMenu: true },
     },
     {
       path: 'sniffer',
       name: 'MessageSniffer',
-      component: () => import('@/views/platform/MessageSniffer.vue'),
-      meta: { title: '消息嗅探', icon: 'ant-design:radar-chart-outlined' },
+      redirect: { path: '/message/home', query: { tab: 'sniffer' } },
+      meta: { title: '消息嗅探', hideMenu: true },
     },
     {
       path: 'mock-server',
       name: 'MockServer',
-      component: () => import('@/views/platform/mock-server/index.vue'),
-      meta: { title: 'Mock Server', icon: 'ant-design:cloud-server-outlined' },
+      redirect: { path: '/message/home', query: { tab: 'mock-server' } },
+      meta: { title: 'Mock Server', hideMenu: true },
     },
   ],
 };
@@ -103,32 +127,43 @@ const test: AppRouteModule = {
   path: '/test',
   name: 'Test',
   component: LAYOUT,
-  redirect: '/test/params',
-  meta: { orderNo: 40, icon: 'ant-design:experiment-outlined', title: '测试执行', color: '#0090ff' },
+  redirect: '/test/flow',
+  meta: {
+    orderNo: 40,
+    icon: 'ant-design:experiment-outlined',
+    title: '测试执行',
+    color: '#f76b15',
+  },
   children: [
+    {
+      path: 'flow',
+      name: 'TestFlow',
+      component: () => import('@/views/platform/TestFlow.vue'),
+      meta: { title: '测试流程', icon: 'ant-design:experiment-outlined' },
+    },
     {
       path: 'params',
       name: 'TestPlan',
-      component: () => import('@/views/platform/TestPlan.vue'),
-      meta: { title: '测试参数', icon: 'ant-design:sliders-outlined' },
+      redirect: { path: '/test/flow', query: { tab: 'params' } },
+      meta: { title: '测试参数', hideMenu: true },
     },
     {
       path: 'cases',
       name: 'Cases',
-      component: () => import('@/views/platform/Cases.vue'),
-      meta: { title: '执行用例', icon: 'ant-design:rocket-outlined' },
+      redirect: { path: '/test/flow', query: { tab: 'cases' } },
+      meta: { title: '执行用例', hideMenu: true },
     },
     {
       path: 'monitor',
       name: 'Tasks',
-      component: () => import('@/views/platform/Tasks.vue'),
-      meta: { title: '任务记录', icon: 'ant-design:line-chart-outlined' },
+      redirect: { path: '/test/flow', query: { tab: 'monitor' } },
+      meta: { title: '任务记录', hideMenu: true },
     },
     {
       path: 'report',
       name: 'TestReport',
-      component: () => import('@/views/platform/TestReport.vue'),
-      meta: { title: '测试报告', icon: 'ant-design:file-text-outlined' },
+      redirect: { path: '/test/flow', query: { tab: 'report' } },
+      meta: { title: '测试报告', hideMenu: true },
     },
     {
       path: 'ui-test',
@@ -149,17 +184,6 @@ const test: AppRouteModule = {
       component: () => import('@/views/platform/distributed/monitor.vue'),
       meta: { title: '任务详情', icon: 'ant-design:fund-projection-screen-outlined', hideMenu: true },
     },
-  ],
-};
-
-// ==================== ④ 质量归档 ====================
-const quality: AppRouteModule = {
-  path: '/quality',
-  name: 'Quality',
-  component: LAYOUT,
-  redirect: '/quality/versions',
-  meta: { orderNo: 50, icon: 'ant-design:folder-outlined', title: '质量归档', color: '#7c3aed' },
-  children: [
     {
       path: 'versions',
       name: 'VersionRecords',
@@ -180,16 +204,28 @@ const config: AppRouteModule = {
   path: '/config',
   name: 'Config',
   component: LAYOUT,
-  redirect: '/config/settings',
+  redirect: '/config/regression',
   meta: { orderNo: 70, icon: 'ant-design:setting-outlined', title: '系统配置', color: '#64748b' },
   children: [
+    {
+      path: 'regression',
+      name: 'RegressionSettings',
+      component: () => import('@/views/platform/settings/RegressionSettings.vue'),
+      meta: { title: '自动化回归', icon: 'ant-design:thunderbolt-outlined' },
+    },
+    {
+      path: 'links',
+      name: 'ExternalLinks',
+      component: () => import('@/views/platform/settings/ExternalLinks.vue'),
+      meta: { title: '外链菜单', icon: 'ant-design:link-outlined' },
+    },
     {
       path: 'settings',
       name: 'ConfigPage',
       component: () => import('@/views/platform/Config.vue'),
-      meta: { title: '配置管理', icon: 'ant-design:folder-open-outlined' },
+      meta: { title: '通用配置', icon: 'ant-design:folder-open-outlined' },
     },
   ],
 };
 
-export default [dashboard, prepare, message, test, quality, config];
+export default [dashboard, prepare, message, test, config];

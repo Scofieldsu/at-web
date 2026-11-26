@@ -11,8 +11,36 @@ import { LAYOUT } from '@/router/constant';
 // 注意：演示版指向后端内置演示页（/ext/*，JIRA 风格缺陷跟踪 + 文件存储风格），
 // 真实环境替换为对应系统控制台地址即可。
 // 用 origin 拼绝对 URL：dev 由 vite 的 /ext 代理转发到 Flask，prod 由 Flask 同源直出。
-const DEFECTS_URL = `${window.location.origin}/ext/defects`;
-const FILES_URL = `${window.location.origin}/ext/files`;
+// 外链列表由「系统配置 → 外链菜单」维护（演示版存在 localStorage，key 与该页一致），
+// 未配置时使用下面的示例数据。相对地址用 origin 补成绝对 URL，保证 isHttpUrl 命中。
+const STORAGE_KEY = 'at_web_external_links';
+
+interface StoredLink {
+  id: string;
+  title: string;
+  url: string;
+  icon: string;
+  enabled: boolean;
+}
+
+const SAMPLE_LINKS: StoredLink[] = [
+  { id: '1', title: '缺陷跟踪平台', url: '/ext/defects', icon: 'ion:bug-outline', enabled: true },
+  { id: '2', title: '文件存储', url: '/ext/files', icon: 'ion:folder-open-outline', enabled: true },
+];
+
+function readLinks(): StoredLink[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as StoredLink[];
+  } catch (e) {
+    console.warn('[external] 外链配置解析失败，使用示例数据', e);
+  }
+  return SAMPLE_LINKS;
+}
+
+function absUrl(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : `${window.location.origin}${url.startsWith('/') ? '' : '/'}${url}`;
+}
 
 // orderNo 80 > 系统配置的 70，排在菜单最底部。
 // 注意：ROLE 模式的排序读 meta.orderNo（见 store/modules/permission.ts），
@@ -35,20 +63,14 @@ const external: AppRouteModule = {
       dot: false,
     },
   },
-  children: [
-    {
-      path: DEFECTS_URL,
-      name: 'ExternalDefects',
+  children: readLinks()
+    .filter((link) => link.enabled && link.title && link.url)
+    .map((link) => ({
+      path: absUrl(link.url),
+      name: `ExternalLink${link.id}`,
       component: () => import('@/views/sys/iframe/FrameBlank.vue'),
-      meta: { title: '缺陷跟踪平台', icon: 'ion:bug-outline' },
-    },
-    {
-      path: FILES_URL,
-      name: 'ExternalFiles',
-      component: () => import('@/views/sys/iframe/FrameBlank.vue'),
-      meta: { title: '文件存储', icon: 'ion:folder-open-outline' },
-    },
-  ],
+      meta: { title: link.title, icon: link.icon || 'ion:open-outline' },
+    })),
 };
 
 export default external;

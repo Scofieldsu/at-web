@@ -83,7 +83,7 @@
         >
           下载录屏
         </a-button>
-        <a-button @click="router.push('/prepare/machines')">
+        <a-button @click="router.push('/prepare/home?tab=machines')">
           返回机器列表
         </a-button>
       </a-space>

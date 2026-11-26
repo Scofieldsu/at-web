@@ -240,7 +240,7 @@
         sessionStorage.setItem('_inject_flow_id', String(record.flow_id));
       }
       message.success('已跳转到注入页面');
-      router.push('/message/inject');
+      router.push('/message/home?tab=inject');
     } catch { /* */ }
   }
 

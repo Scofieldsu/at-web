@@ -3,7 +3,7 @@
     <!-- 顶部 5 张状态卡片 -->
     <div class="cards">
       <!-- 机器在线（最左，加高展示机器明细） -->
-      <div class="stat-card theme-card machine-card" @click="go('/prepare/machines')">
+      <div class="stat-card theme-card machine-card" @click="go('/prepare/home?tab=machines')">
         <!-- 左侧：统计数字 -->
         <div class="mc-head">
           <div class="stat-icon" :class="machineStatus.color">
@@ -28,7 +28,7 @@
       </div>
 
       <!-- 测试版本：按当前环境显示测试参数里各平台版本，与最新版本不一致时高亮提示；点击进测试参数页 -->
-      <div class="stat-card theme-card version-card" @click="go('/test/params')">
+      <div class="stat-card theme-card version-card" @click="go('/test/flow?tab=params')">
         <div class="stat-icon neutral">
           <TagOutlined :style="{ fontSize: '22px' }" />
         </div>
@@ -62,7 +62,7 @@
         </div>
       </div>
 
-      <div class="stat-card theme-card" @click="go('/prepare/proxy')">
+      <div class="stat-card theme-card" @click="go('/prepare/home?tab=proxy')">
         <div class="stat-icon" :class="proxy.running ? 'ok' : 'off'">
           <ApiOutlined :style="{ fontSize: '22px' }" />
         </div>
@@ -73,7 +73,7 @@
         </div>
       </div>
 
-      <div class="stat-card theme-card" @click="go('/test/monitor')">
+      <div class="stat-card theme-card" @click="go('/test/flow?tab=monitor')">
         <div class="stat-icon" :class="taskStat.running ? 'busy' : 'neutral'">
           <BarChartOutlined :style="{ fontSize: '22px' }" />
         </div>
@@ -84,7 +84,7 @@
         </div>
       </div>
 
-      <div class="stat-card theme-card" @click="go('/test/report')">
+      <div class="stat-card theme-card" @click="go('/test/flow?tab=report')">
         <div class="ring" :style="ringStyle">
           <span class="ring-num">{{ passRate === null ? '—' : passRate + '%' }}</span>
         </div>
@@ -106,7 +106,7 @@
               <span class="fail-x">✗</span>
               需要关注的失败（{{ failedReports.length }}）
             </span>
-            <a-button type="link" size="small" @click="go('/test/report')">全部报告 →</a-button>
+            <a-button type="link" size="small" @click="go('/test/flow?tab=report')">全部报告 →</a-button>
           </div>
         </template>
         <a-table
@@ -127,7 +127,7 @@
               {{ fmtTime(record.created_at || record.timestamp) }}
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button type="link" size="small" @click="go(`/test/report?open=${record.file}`)">
+              <a-button type="link" size="small" @click="go(`/test/flow?tab=report&open=${record.file}`)">
                 看报告
               </a-button>
             </template>
@@ -177,7 +177,7 @@
         <template #title>
           <div class="hdr">
             <span class="sec-title tint-indigo"><CarryOutOutlined />最近测试任务</span>
-            <a-button type="link" size="small" @click="go('/test/monitor')">全部 →</a-button>
+            <a-button type="link" size="small" @click="go('/test/flow?tab=monitor')">全部 →</a-button>
           </div>
         </template>
         <a-table
@@ -200,7 +200,7 @@
               {{ fmtTime(record.created_at) }}
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button type="link" size="small" @click="go(`/test/monitor?focus=${record.id}`)">
+              <a-button type="link" size="small" @click="go(`/test/flow?tab=monitor&focus=${record.id}`)">
                 详情
               </a-button>
             </template>
@@ -212,7 +212,7 @@
         <template #title>
           <div class="hdr">
             <span class="sec-title tint-blue"><FileDoneOutlined />最近测试报告</span>
-            <a-button type="link" size="small" @click="go('/test/report')">全部 →</a-button>
+            <a-button type="link" size="small" @click="go('/test/flow?tab=report')">全部 →</a-button>
           </div>
         </template>
         <a-table
@@ -240,7 +240,7 @@
               {{ record.duration ? record.duration.toFixed(1) + 's' : '-' }}
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button type="link" size="small" @click="go(`/test/report?open=${record.file}`)">
+              <a-button type="link" size="small" @click="go(`/test/flow?tab=report&open=${record.file}`)">
                 报告
               </a-button>
             </template>
@@ -256,7 +256,7 @@
           <span class="sec-title tint-purple"><AuditOutlined />版本质量概览</span>
         </template>
         <template #extra>
-          <a-button type="link" size="small" @click.stop="go('/quality/versions')">详情 →</a-button>
+          <a-button type="link" size="small" @click.stop="go('/test/versions')">详情 →</a-button>
         </template>
         <div v-if="versionOverview.length" class="ver-grid">
           <span v-for="v in versionOverview" :key="v.platform" class="ver-item">

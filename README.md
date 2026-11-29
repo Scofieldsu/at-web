@@ -1,195 +1,318 @@
-# AT Web · 通用自动化测试平台框架
+<div align="center">
 
-一个**通用自动化测试平台框架**：完整的 Web 控制台（22 个页面 + 2 个外链）、REST API 契约与菜单结构，内置**可插拔的演示引擎（DemoEngine）+ 活数据**。开箱即可运行、可点、可展示，每个页面都有真实交互数据（进度、SSE 实时流、CRUD）。
+<h1>AT Web</h1>
 
-> **定位**：这是一个"框架 + 演示"。执行能力（WS 消息代理 / 安装器 / Playwright / 分布式执行机）由引擎层接口抽象，可接入你自己的实现。
+<p><b>通用自动化测试平台框架</b>：开箱即跑的 Web 控制台，执行能力由可插拔引擎提供</p>
 
-## 菜单结构与测试能力
+<p><sub>A pluggable test-automation console · 24 pages · 4 themes · live demo data</sub></p>
 
-顶部导航栏按**测试工作流**组织，一级菜单从左到右依次为：**总览 → 环境准备 → 故障模拟 → 消息模拟 → 测试执行 → 质量归档 → 系统配置 → 外链直达**。上下两级结构如下（一级菜单在上，其二级菜单列于下方，括号内为页面路径）：
+<p>
+  <img src="https://img.shields.io/badge/Vue-3.4-42b883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.4">
+  <img src="https://img.shields.io/badge/Vite-5-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 5">
+  <img src="https://img.shields.io/badge/Ant%20Design%20Vue-4-1677ff?style=flat-square&logo=antdesign&logoColor=white" alt="Ant Design Vue 4">
+  <img src="https://img.shields.io/badge/TypeScript-5.4-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.4">
+  <img src="https://img.shields.io/badge/Vben%20Admin-2.11.5-0960bd?style=flat-square" alt="Vben Admin 2.11.5">
+  <img src="https://img.shields.io/badge/Flask-3-000000?style=flat-square&logo=flask&logoColor=white" alt="Flask 3">
+  <img src="https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
+</p>
 
-```
-总览                              /dashboard/index
-环境准备（① 测试环境准备）        /prepare
-├─ 安装与账号                      /prepare/env          测试版本安装、账号与 Agent 上线
-├─ 代理与规则                      /prepare/proxy        代理状态与抓包规则
-├─ 机器管理                        /prepare/machines     分布式执行机集群
-└─ Android 调试                    /prepare/android-debug Android 真机调试
-故障模拟（② 故障注入，演示数据）  /fault
-├─ 代理拦截                        /fault/proxy-intercept 模拟代理拦截/转发/放行规则
-├─ 弱网设置                        /fault/weaknet        弱网模拟（延迟/丢包/节流/重复/乱序 + IP 段自动采集）
-├─ 弹窗模拟                        /fault/popup-sim      模拟弹窗状态与关闭行为
-└─ 运行时补丁                      /fault/runtime-patch  模拟运行时故障注入场景
-消息模拟（③ 消息链路）            /message
-├─ 消息发送                        /message/send         模拟服务端下发消息
-├─ 消息注入                        /message/inject       向在线客户端注入指令
-├─ 消息嗅探                        /message/sniffer      消息流实时抓包
-└─ Mock Server                     /message/mock-server  模板化模拟回复与消息流
-测试执行（③ 执行与监控）          /test
-├─ 测试参数                        /test/params          版本/店铺/Agent 等执行参数
-├─ 执行用例                        /test/cases           用例选择与任务提交
-├─ 任务记录                        /test/monitor         任务状态与实时日志
-├─ 测试报告                        /test/report          结果详情与通过率统计
-├─ 压力测试                        /test/ui-test         UI 并发压力场景
-└─ 定时执行                        /test/schedule        定时/周期计划任务
-质量归档（④ 版本质量）            /quality
-├─ 版本测试记录                    /quality/versions     各平台版本测试结果归档
-└─ 版本更新说明                    /quality/changelog    各平台版本 changelog 时间线
-系统配置                          /config
-└─ 配置管理                        /config/settings      配置文件树编辑（config/）
-外链直达                          /external
-├─ 缺陷跟踪平台                    /ext/defects          JIRA 风格缺陷跟踪演示页（静态）
-└─ 文件存储                        /ext/files            对象存储风格文件管理演示页（静态）
-```
+<p>
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#四套主题">四套主题</a> ·
+  <a href="#界面一览">界面一览</a> ·
+  <a href="#架构">架构</a> ·
+  <a href="#接入真实能力">接入真实能力</a> ·
+  <a href="https://github.com/Scofieldsu/at-web-theme-kit">设计系统 at-web-theme-kit</a>
+</p>
 
-平台覆盖的测试能力一览：
+</div>
 
-| 能力域 | 测试能力 |
-|--------|----------|
-| 环境准备 | 测试版本安装与升级（main / full 两种安装类型）、账号与 Agent 上线、代理规则管理、分布式执行机集群管理、Android 真机调试 |
-| 故障模拟 | 代理拦截（模拟拦截/转发/放行规则）、弱网设置（基线 / 3G / 2G / 极差 / 断网等预设 + 自定义延迟·丢包·节流·重复·乱序·TCP RST 与上下行方向、IP 段自动采集）、弹窗模拟（模拟弹窗状态与关闭行为）、运行时补丁（模拟故障注入场景）；全部为演示数据，不实际注入 |
-| 消息链路 | 消息发送、消息注入、消息嗅探（双向消息流抓包）、Mock Server（模板化模拟回复、连接与消息流观察） |
-| 测试执行 | 测试参数配置（版本 / 店铺 / Agent / 目标机器）、用例选择与批量提交、任务实时调度与日志（SSE 推流）、测试报告与通过率统计、UI 压力测试、定时执行计划 |
-| 质量归档 | 版本测试记录（各平台版本 × 用例结果）、版本更新说明（按平台的时间线 changelog） |
-| 系统与展示 | 总览大屏（机器在线 / 测试版本 / 代理 / 任务 / 通过率）、统一配置管理、环境切换（dev / prod）、外链直达（VM 控制台 / MinIO） |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.webp">
+  <img src="docs/screenshots/hero-light.webp" alt="AT Web 控制台：总览、机器管理、配置编辑、测试报告" width="100%">
+</picture>
 
-> 所有能力默认由内置 `DemoEngine` + 演示数据驱动，页面可点可演示；接入真实引擎与真实数据后能力不变、仅数据来源切换。
+AT Web 是一个**框架 + 演示**：完整的 Web 控制台（24 个页面、2 个外链演示页、四套界面主题）、REST API 契约和菜单结构都是现成的，执行能力（消息代理、安装器、Playwright、分布式执行机等）抽象成引擎接口。仓库内置 `DemoEngine` 和一套虚构的演示数据，克隆下来就能跑，每个页面都能点：任务会从排队跑到出报告，日志通过 SSE 实时推送，增删改查会真的落盘。
 
-## 截图
+## 亮点
 
-![AT Web 登录演示](./login.gif)
+- **按测试工作流组织的顶部导航**：一级菜单只有 6 个，每个都有自己的色相，下拉按用途分组。强相关的几个页面合成一个中心页，用标签切换，切换时不重建页面；标签上带状态点，比如有节点离线、有任务在排队。
+- **四套主题，一套页面代码**：晴空、曜石、水墨、绯红共用同一组 CSS 变量名，页面样式只引用变量，不写死色值。登录页也跟随主题，切换主题时从点击位置圆形展开。
+- **改动不会悄悄丢掉**：设置页底部有保存条（有修改才出现），标签名后的橙点提示未保存，离开前会确认，保存前可以看逐行改动对比。
+- **两层配置**：`config/` 是仓库默认，`var/config/` 是本机层。在页面上改配置只把差异写进本机层，仓库文件不动，可以一键恢复默认。
+- **后端很轻**：只依赖 Flask 和 PyYAML，没有数据库，数据存在 JSON 和 YAML 文件里。一个进程同时提供页面、API 和 SSE。
+- **引擎可替换**：Web 层和 API 层不知道背后是什么引擎。接入真实能力只需实现 `Engine` 接口，再在配置里切换，页面和路由都不用改。
 
-![AT Web 演示](./demo.png)
+## 四套主题
 
----
+<p align="center">
+  <img src="docs/screenshots/themes.webp" alt="总览页在晴空、曜石、水墨、绯红四套主题间切换" width="100%">
+</p>
 
-## 目录结构
+| | 晴空 Sky（默认） | 曜石 Obsidian | 水墨 Ink | 绯红 Crimson |
+| --- | --- | --- | --- | --- |
+| 气质 | 清爽，分区多彩 | 深色，低眩光 | 宣纸国画，素雅 | 企业控制台，利落 |
+| 强调色 | ![#6366f1](https://img.shields.io/badge/%236366f1-6366f1?style=flat-square) | ![#7c80f7](https://img.shields.io/badge/%237c80f7-7c80f7?style=flat-square) | ![#2f2b26](https://img.shields.io/badge/%232f2b26-2f2b26?style=flat-square) 朱砂作印 | ![#bb2838](https://img.shields.io/badge/%23bb2838-bb2838?style=flat-square) |
+| 一级菜单 | 文字和图标按模块上色 | 只给图标上色 | 不上色，选中项一笔朱砂 | 选中项绯红字加下划线 |
+| 标题字体 | 系统黑体 | 系统黑体 | 宋体 | 系统黑体 |
 
-```
-at-web/
-├── run_server.py            # 一键启动（Flask :6001，同时托管前端 dist）
-├── pyproject.toml           # 后端依赖（Flask，极简）
-├── config/                  # 配置树（全部为演示数据）
-│   ├── main/config.yaml     #   统一配置（登录账号/端口/环境/路径）
-│   ├── env.json             #   环境选择器（dev/prod 切换，页面左上角可改）
-│   ├── accounts/accounts.yaml
-│   ├── platforms/platforms.json
-│   ├── agents/agents.json
-│   ├── common.json
-│   ├── mock_templates.json
-│   └── phrases/shopping_faq.json
-├── core/
-│   ├── config.py            # 统一配置加载（YAML + env + JSON）
-│   └── logging_config.py
-├── server/
-│   ├── __init__.py          # Flask 应用工厂（引擎初始化 + 种子 + 模块注册 + 前端托管）
-│   ├── models.py            # TaskRecord 等共享模型
-│   ├── live_log.py          # 任务级实时日志注册表
-│   ├── runtime.py           # 后台线程安全运行时上下文（项目根/环境/平台）
-│   ├── seed.py              # 首次启动填充演示数据
-│   ├── engine/              # ★ 引擎抽象层（可插拔核心）
-│   │   ├── base.py          #   Engine 接口（submit/run/cancel/logs/plan_steps/run_step）
-│   │   ├── demo_engine.py   #   内置演示引擎（模拟 pending→running→success/failed + 报告）
-│   │   └── registry.py      #   按配置选择引擎实现
-│   └── modules/             # 19 个 REST 模块（Blueprint）
-│       ├── auth/  cases/  changelog/  clumsy/  config/  env/
-│       ├── fault_intercept/  fault_patch/  fault_popup/  health/  machines/
-│       └── mock_ws/  plan/  proxy/  schedules/  stress/  tasks/  ui/  version_records/
-├── frontend/                # Vben Admin 2 / Vue3 / Ant Design Vue
-│   ├── src/api/platform/            # API 封装
-│   ├── src/api/fault/               # 故障模拟 API 封装
-│   ├── src/views/platform/          # 18 个业务页面
-│   ├── src/views/fault/             # 故障模拟 4 个页面（代理拦截/弱网设置/弹窗模拟/运行时补丁）
-│   ├── src/router/routes/modules/   # platform.ts（业务菜单）+ fault.ts（故障模拟）+ external.ts（外链）
-│   └── src/store/modules/tasks.ts   # 任务状态 store
-├── scripts/
-│   ├── smoke_test.py        # 103 项全端点冒烟测试
-│   └── launch_detached.ps1  # 分离进程启动后端（调试用）
-└── var/                     # 运行时生成（日志/JSON 数据/结果文件，不入库）
-```
+在顶栏右侧的主题选择器里切换，选择保存在浏览器本地。登录页按上次选的主题着色，背景字符雨、标题和登录卡片都取主题令牌，从登录到进入系统看到的是同一套颜色：
 
----
+<p align="center">
+  <img src="docs/screenshots/login.webp" alt="四套主题下的登录页" width="100%">
+</p>
+
+主题的设计思路、令牌表和可复用的组件，整理在独立仓库 [at-web-theme-kit](https://github.com/Scofieldsu/at-web-theme-kit) 里，新项目可以直接从那里起步。
+
+## 界面一览
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/cases.webp" alt="执行用例">
+      <p align="center"><b>执行用例</b> · 按平台勾选用例批量提交<br><sub>晴空</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/report.webp" alt="测试报告">
+      <p align="center"><b>测试报告</b> · 结果明细与通过率统计<br><sub>绯红</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/regression.webp" alt="自动化回归">
+      <p align="center"><b>自动化回归</b> · 设备与服务、触发、通知、发布四步设置<br><sub>晴空</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/config.webp" alt="通用配置">
+      <p align="center"><b>通用配置</b> · 配置文件树和带语法检查的编辑器<br><sub>水墨</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/weaknet.webp" alt="弱网设置">
+      <p align="center"><b>弱网设置</b> · 预设与自定义延迟、丢包、节流<br><sub>曜石</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/sniffer.webp" alt="消息嗅探">
+      <p align="center"><b>消息嗅探</b> · 双向消息流实时抓包<br><sub>曜石</sub></p>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>更多截图（10 张）</b></summary>
+<br>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/dashboard.webp" alt="总览">
+      <p align="center"><b>总览</b> · 机器、版本、代理、任务、通过率一屏看完<br><sub>晴空</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/machines.webp" alt="机器管理">
+      <p align="center"><b>机器管理</b> · 分布式执行机集群<br><sub>绯红</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/mock.webp" alt="Mock Server">
+      <p align="center"><b>Mock Server</b> · 模板化下发与消息流观察<br><sub>曜石</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/patch.webp" alt="运行时补丁">
+      <p align="center"><b>运行时补丁</b> · 场景选择与注入参数<br><sub>水墨</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/stress.webp" alt="压力测试">
+      <p align="center"><b>压力测试</b> · UI 并发压力场景<br><sub>曜石</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/env.webp" alt="安装与账号">
+      <p align="center"><b>安装与账号</b> · 安装测试版本、Agent 上线、创建浏览器用户<br><sub>晴空</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/android.webp" alt="Android 设备">
+      <p align="center"><b>Android 设备</b> · 真机连接与调试<br><sub>晴空</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/schedule.webp" alt="定时执行">
+      <p align="center"><b>定时执行</b> · 定时与周期计划<br><sub>晴空</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/versions.webp" alt="版本测试记录">
+      <p align="center"><b>版本测试记录</b> · 各平台版本与用例结果归档<br><sub>晴空</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/changelog.webp" alt="版本更新说明">
+      <p align="center"><b>版本更新说明</b> · 按平台的更新时间线<br><sub>水墨</sub></p>
+    </td>
+  </tr>
+</table>
+
+</details>
 
 ## 快速开始
 
-### 1. 后端（Flask，Python ≥ 3.11）
+需要 Python 3.10+、Node.js 18.12+ 和 pnpm 9+。
 
 ```bash
+git clone https://github.com/Scofieldsu/at-web.git
 cd at-web
-uv venv .venv                      # 或 python -m venv .venv
-uv sync                            # 或 pip install -e .
-.venv/Scripts/python run_server.py # Windows；Linux/macOS 用 .venv/bin/python
+
+# 1. 构建前端，产物 frontend/dist 由后端直接托管
+cd frontend
+pnpm install
+pnpm build
+cd ..
+
+# 2. 启动后端
+uv venv .venv && uv sync              # 或 python -m venv .venv && pip install -e .
+.venv/Scripts/python run_server.py    # Linux / macOS：.venv/bin/python run_server.py
 ```
 
-- 后端监听 `http://127.0.0.1:6001`，**同时托管 `frontend/dist`**（生产等价路径，一条链路同时提供页面 + API + SSE）。
-- 首次启动自动写入 `var/` 下的演示数据（任务历史、机器集群、用例目录、版本记录、定时任务、代理规则、Mock 模板等）。
+打开 <http://127.0.0.1:6001>，用 `admin` / `demo123` 登录。首次启动会在 `var/` 下生成演示数据：任务历史、机器集群、用例目录、版本记录、定时任务、代理规则、Mock 模板等。
 
-### 2. 前端（Vben Admin 2，pnpm）
+改前端时用开发模式，带热更新，`/api` 和 `/ext` 由 Vite 代理到 `:6001`：
 
 ```bash
 cd frontend
-pnpm install
-pnpm build          # 产出 dist/，由后端 :6001 直接托管
-# 或开发模式（带热更新，/api 与 /ext 经 vite 代理转发到 :6001）：
-pnpm dev
+pnpm dev                              # http://localhost:5173
 ```
 
-### 3. 登录
+## 配置与环境
 
-打开 `http://127.0.0.1:6001`，使用：
+配置分两层，相对路径相同：
 
-| 账号 | 密码 |
-|------|-----------|
-| `admin` | `demo123` |
+| 层 | 位置 | 说明 |
+| --- | --- | --- |
+| 仓库默认 | `config/` | 进 Git，全部是演示数据 |
+| 本机层 | `var/config/` | 不进 Git。「通用配置」页的保存和上传、顶栏切换环境都写这里 |
 
-> 登录账号可在 `config/main/config.yaml` 的 `web_users` 段修改。
+读配置时两层合并：JSON 和 YAML 按键深度合并，本机层只存和仓库默认不同的键；其他文件本机层有就整份替换。「通用配置」页可以分别查看生效内容和仓库原文，也可以把单个文件恢复成仓库默认。
 
-### 4. 环境切换（dev / prod）
+- **登录账号**：`config/main/config.yaml` 的 `web_users` 段。
+- **环境切换（dev / prod）**：点顶栏左侧的环境标记切换，写入 `var/config/env.json` 的 `current`，立即全局生效。测试计划和账号按环境分组，切换后读写对应环境的数据。
+- **环境优先级**：环境变量 `AT_WEB_ENV` > `env.json` 生效内容的 `current` > `config.yaml` 的 `current_env` > `dev`。
+- **重置演示数据**：停掉服务，删除 `var/` 后重启，演示数据和本机配置都会回到初始状态。
 
-- 页面左上角环境徽章**点击即切换**（dev ↔ prod），服务端 `config/env.json` 的 `current` 同步写盘并全局生效；
-- 也可以直接改 `config/env.json`（或 `config/main/config.yaml` 的 `current_env`）；
-- 优先级：环境变量 `AT_WEB_ENV` > `config/env.json` > `config/main/config.yaml` > `dev`。
+## 菜单结构
 
-测试计划与账号配置按环境分组，切换后自动读写对应环境的数据。
+顶部导航按测试工作流组织：**总览 · 测试执行 · 模拟工具 · 自动化回归 · 环境准备 · 系统配置**。外链不占一级菜单，收在顶栏右侧的九宫格里。
 
-### 5. 验证
-
-```bash
-# 后端全端点冒烟测试（96 项，覆盖 CRUD / 任务执行 / SSE / 定时 / 配置）
-.venv/Scripts/python scripts/smoke_test.py
-```
-
----
-
-## 架构：三层解耦
+<details>
+<summary><b>展开完整菜单（24 个页面 + 2 个外链）</b></summary>
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│  Web 控制台 (frontend/)      17 页面 + 2 外链                │
-│  Vue3 + Vben Admin + Ant Design Vue，走 /api 前缀            │
-└───────────────────────────┬────────────────────────────────┘
-                            │  REST (/api) + SSE (/api/ui/events)
-┌───────────────────────────▼────────────────────────────────┐
-│  REST API 层 (server/modules/)   14 个 Blueprint             │
-│  实现"演示化"：CRUD 走 JSON 文件，执行走引擎                  │
-└───────────────────────────┬────────────────────────────────┘
-                            │  Engine 接口
-┌───────────────────────────▼────────────────────────────────┐
-│  执行引擎层 (server/engine/)   可插拔核心                     │
-│  base.Engine (ABC) ── registry 按 config 选择实现            │
-│  内置 DemoEngine：模拟进度 + 生成真实结构报告 + 落盘           │
-└────────────────────────────────────────────────────────────┘
+总览                              /dashboard/index
+测试执行                          /test
+│ 【日常执行】                      四个页面是同一个中心页的标签，切换不重建页面
+├─ 测试参数                        /test/params           版本、店铺、Agent 等执行参数
+├─ 执行用例                        /test/cases            用例选择与任务提交
+├─ 任务记录                        /test/monitor          任务状态与实时日志
+├─ 测试报告                        /test/report           结果详情与通过率统计
+│ 【计划与记录】
+├─ 定时执行                        /test/schedule         定时、周期计划任务
+├─ 压力测试                        /test/ui-test          UI 并发压力场景
+├─ 版本测试记录                    /test/versions         各平台版本测试结果归档
+└─ 版本更新说明                    /test/changelog        各平台版本更新时间线
+模拟工具                          /simulate
+│ 【故障模拟】                      演示数据，不实际注入
+├─ 代理拦截                        /fault/proxy-intercept 拦截、转发、放行规则
+├─ 弱网设置                        /fault/weaknet         延迟、丢包、节流、重复、乱序，IP 段自动采集
+├─ 弹窗模拟                        /fault/popup-sim       弹窗状态与关闭行为
+├─ 运行时补丁                      /fault/runtime-patch   运行时故障注入场景
+│ 【消息模拟】
+├─ 消息发送                        /message/send          模拟服务端下发消息
+├─ 消息注入                        /message/inject        向在线客户端注入指令
+├─ 消息嗅探                        /message/sniffer       消息流实时抓包
+└─ Mock Server                     /message/mock-server   模板化模拟回复与消息流
+自动化回归                        /regression/index      设备与服务 → 触发与执行 → 通知与报告 → 发布配置
+环境准备                          /prepare
+├─ 安装与账号                      /prepare/env           测试版本安装、账号与 Agent 上线
+├─ 代理与规则                      /prepare/proxy         代理状态与抓包规则
+├─ 机器管理                        /prepare/machines      分布式执行机集群
+└─ Android 设备                    /prepare/android-debug Android 真机调试
+系统配置                          /config
+├─ 通用配置                        /config/settings       配置文件树编辑
+└─ 外链管理                        /config/links          维护顶栏九宫格的条目
+顶栏外链九宫格
+├─ 缺陷跟踪平台                    /ext/defects           缺陷跟踪演示页（静态）
+└─ 文件存储                        /ext/files             对象存储风格的文件管理演示页（静态）
 ```
 
-**关键点**：Web 层与 API 层不感知具体引擎；换真实引擎只需实现 `Engine` 接口并在 `config/main/config.yaml` 指定，无需改动任何页面或路由。
+</details>
 
----
+## 架构
 
-## 如何扩展（接入真实能力）
+```mermaid
+flowchart LR
+  W["<b>Web 控制台</b><br/>frontend/<br/>24 个页面 · 四套主题"]
+  A["<b>REST API</b><br/>server/modules/<br/>19 个 Blueprint"]
+  E{{"<b>Engine 接口</b><br/>server/engine/"}}
+  D["DemoEngine<br/>内置演示"]
+  Y["你的引擎<br/>Playwright、执行机……"]
+  F[("config/ 仓库默认<br/>var/config/ 本机层<br/>var/data/ 演示数据")]
+  W -- "REST /api<br/>SSE /api/ui/events" --> A
+  A -- "增删改查" --> F
+  A -- "任务执行" --> E
+  E --> D
+  E -.-> Y
+```
 
-### 1. 接入真实执行引擎
+Web 层和 API 层不感知具体引擎。`DemoEngine` 会把任务从 `pending` 推进到 `running`，再到 `success` 或 `failed`，生成结构完整的报告并落盘，所以不接真实能力时页面也是“活”的。
 
-`server/engine/base.py` 定义了接口（`submit / run / cancel / logs / plan_steps / run_step`）。以接入 Playwright 为例：
+## 前端实现要点
+
+**菜单由路由 meta 生成。** `group` 决定下拉里的分组，一级菜单的 `color` 决定模块色相，`hub` 和 `tab` 把几个路由合成一个中心页：
+
+```ts
+// frontend/src/router/routes/modules/platform.ts
+{
+  path: 'cases',
+  name: 'Cases',
+  component: TestFlow,                 // 四个标签共用同一个组件实例
+  meta: { title: '执行用例', hub: 'test-flow', tab: 'cases', group: '日常执行' },
+}
+```
+
+**样式只引用主题令牌。** 页面里不出现色值，四套主题自动适配：
+
+```less
+.panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.tag-running {
+  color: var(--hue-blue-text);
+  background: rgba(var(--hue-blue-rgb), 0.12);
+}
+```
+
+**常用交互抽成了组件**，位于 `frontend/src/views/platform/components/`：
+
+| 组件 | 用途 |
+| --- | --- |
+| `FlowTabs` | 中心页、步骤页的标签，带状态点和未保存提示 |
+| `StickySaveBar` + `useUnsavedGuard` | 有修改才出现的底部保存条，离开前确认 |
+| `ConfigDiffView` | 保存前的逐行改动对比 |
+| `SegTabs` | 轻量的视图切换分段按钮 |
+| `HelpPopover` | 把说明文字收进问号气泡 |
+| `ActionResult` | 操作结果就近显示在按钮下方 |
+| `LogViewer` / `LogEventsCard` | 带行号的日志查看：搜索、只看错误、一键复制 |
+
+## 接入真实能力
+
+### 接入执行引擎
+
+`server/engine/base.py` 定义了接口：`submit / run / cancel / logs / plan_steps / run_step`。以接入 Playwright 为例：
 
 ```python
 # server/engine/playwright_engine.py
@@ -198,56 +321,125 @@ from .base import Engine
 class PlaywrightEngine(Engine):
     def plan_steps(self, payload):   # 把任务拆成可执行步骤
         ...
-    def run_step(self, step, ctx):   # 执行单步，返回 {"success":..,"detail":..}
+
+    def run_step(self, step, ctx):   # 执行单步，返回 {"success": ..., "detail": ...}
         ...
 ```
 
-然后在 `server/engine/registry.py` 注册、在 `config/main/config.yaml` 的 `engine` 段切换 `type`，页面与 API 零改动。
+在 `server/engine/registry.py` 里按 `kind` 分发到新引擎，再把 `config/main/config.yaml` 里的 `engine.kind` 从 `demo` 改成新引擎的名字。页面和 API 都不用改。
 
-### 2. 新增一个平台（内置 4 个抽象平台 A/B/C/D）
+### 新增一个平台
 
-- `config/platforms/platforms.json` 增加一条平台定义；
-- `config/accounts/accounts.yaml` 增加该平台演示账号；
-- `server/seed.py` 的 `_CASES` 增加该平台的用例目录（用于"测试执行"页浏览）；
-- 前端各页面平台下拉由后端 `/api/plan/options` 等接口驱动，自动出现新平台。
+内置 4 个抽象平台 A / B / C / D。新增平台时：
 
-### 3. 新增一个页面
+1. `config/platforms/platforms.json` 加一条平台定义；
+2. `config/accounts/accounts.yaml` 加该平台的演示账号；
+3. `server/seed.py` 的 `_CASES` 加该平台的用例目录。
 
-- 在 `frontend/src/views/platform/<name>/index.vue` 建页面；
-- 在 `frontend/src/router/routes/modules/platform.ts` 加路由（菜单按 meta 自动生成）；
-- 后端按需加 `server/modules/<name>/__init__.py`（Blueprint 在 `server/__init__.py` 注册）。
+各页面的平台下拉由 `/api/plan/options` 等接口驱动，新平台会自动出现。
 
-### 4. 数据持久化
+### 新增一个页面
 
-演示版**无数据库**，全部为 JSON/YAML 文件（`var/data/*.json`、`config/*.yaml`）。接真实场景时把 `server/modules/*/service.py` 中的文件读写替换为 ORM 即可，路由与前端不变。
+1. 在 `frontend/src/views/platform/` 下建页面；
+2. 在 `frontend/src/router/routes/modules/platform.ts` 加路由，菜单按 meta 自动生成；
+3. 颜色只用主题令牌，比如 `var(--bg-card)`、`var(--text-secondary)`、`var(--hue-blue-text)`；
+4. 需要后端时加 `server/modules/<name>/__init__.py`，并在 `server/__init__.py` 注册 Blueprint。
 
----
+### 换成数据库
 
-## 演示数据说明
+演示版的数据都在 `var/data/*.json` 和配置文件里。接真实场景时，把 `server/modules/*/service.py` 里的文件读写换成 ORM，路由和前端不变。
 
-| 类别 | 演示数据 |
-|------|----------|
-| 执行引擎 | `DemoEngine` 模拟（可插拔替换） |
-| 平台身份 | `platform_a/b/c/d`（平台 A/B/C/D） |
-| 账号 | `13800000001~04` + `demo123456` |
-| 店铺 | `演示店铺A/B/C` |
-| 网段 | `10.0.0.11~16` / `10.0.0.100` |
-| 被测程序 | `demo_agent.exe` @ `C:/demo-agent/...` |
-| 外链 | 后端静态演示页 `/ext/defects`（缺陷跟踪）、`/ext/files`（文件存储），位于 `server/static/ext/` |
+## 项目结构
 
-> 全部为虚构数据，`config/`、`server/`、`frontend/src/` 下无真实手机号 / 真实店铺名 / 内网 IP 残留。
+<details>
+<summary><b>展开目录</b></summary>
 
----
+```
+at-web/
+├── run_server.py              一键启动：Flask :6001，同时托管 frontend/dist
+├── pyproject.toml             后端依赖（Flask、PyYAML）
+├── config/                    仓库默认配置，全部为演示数据
+│   ├── main/config.yaml       主配置：登录账号、端口、引擎、路径
+│   ├── env.json               环境选择（dev / prod）
+│   ├── platforms/  accounts/  agents/  changelog/  phrases/
+│   └── cases.json  common.json  mock_templates.json
+├── core/
+│   ├── config.py              主配置加载
+│   └── config_layers.py       两层配置：合并、差异、写本机层
+├── server/
+│   ├── __init__.py            应用工厂：引擎初始化、演示数据、模块注册、前端托管
+│   ├── engine/                引擎抽象层：base.py 接口、demo_engine.py、registry.py
+│   ├── modules/               19 个 REST 模块
+│   │   ├── auth  cases  changelog  clumsy  config  env  fault_intercept
+│   │   ├── fault_patch  fault_popup  health  machines  mock_ws  plan
+│   │   └── proxy  schedules  stress  tasks  ui  version_records
+│   ├── static/ext/            外链演示页（缺陷跟踪、文件存储）
+│   ├── live_log.py            任务级实时日志
+│   ├── runtime.py             后台线程可用的运行时上下文
+│   └── seed.py                首次启动生成演示数据
+├── frontend/                  Vben Admin 2.11.5 · Vue 3 · Ant Design Vue 4
+│   └── src/
+│       ├── api/               接口封装
+│       ├── design/themes/     四套主题的 CSS 变量
+│       ├── router/routes/modules/platform.ts   全部菜单
+│       ├── views/platform/    业务页面、公共组件、组合式函数
+│       └── views/fault/       故障模拟页面
+├── scripts/
+│   └── smoke_test.py          全端点冒烟测试
+├── docs/screenshots/          README 截图
+└── var/                       运行时生成：演示数据、日志、本机配置（不进 Git）
+```
 
-## 验证记录
+</details>
 
-- `scripts/smoke_test.py`：**103 通过 / 0 失败**（19 模块全端点、任务提交→执行→报告、SSE、定时、配置、故障模拟、外链占位页）。
-- 前端 `pnpm build`：**编译通过**（仅 chunk 体积告警）。
-- 前后端联调：22 个页面数据端点全部 200 且有数据；提交任务可看到实时进度直至 `success` 并生成报告；`/api/ui/events` SSE 实时推流正常。
+## 演示数据
+
+全部是虚构数据，可以放心公开展示：
+
+| 类别 | 演示值 |
+| --- | --- |
+| 执行引擎 | `DemoEngine` |
+| 平台 | `platform_a` ~ `platform_d`（平台 A / B / C / D） |
+| 账号 | `13800000001` ~ `13800000004` |
+| 店铺 | 演示店铺 A / B / C |
+| 网段 | `10.0.0.11` ~ `10.0.0.16`、`10.0.0.100` |
+| 外链 | `server/static/ext/` 下的两个静态演示页 |
+
+## 验证
+
+```bash
+.venv/Scripts/python scripts/smoke_test.py   # 用 Flask 测试客户端，不需要先启动服务
+```
+
+- 冒烟测试 103 项全部通过：覆盖 19 个模块的全部端点，包括任务提交到出报告、SSE、定时、配置、故障模拟和外链页。
+- `pnpm build` 构建通过。
 
 ## 常见问题
 
-- **端口被占用**：改 `config/main/config.yaml` 的 `server.port`，前端 vite `vite.config.ts` 代理 `target` 同步修改。
-- **登录失败**：确认 `.env` 无覆盖、`config/main/config.yaml` 的 `web_users` 为 `admin/demo123`。
-- **数据重置**：删除 `var/` 目录后重启，会重新生成演示数据。
-- **`pnpm type:check` 报错**：Vben 脚手架严格 `vue-tsc` 对未用变量/部分类型敏感，属脚手架既有告警；项目实际交付以 `pnpm build`（vite 构建）为准，构建通过即编译正确。
+<details>
+<summary><b>端口被占用</b></summary>
+
+改 `config/main/config.yaml` 的 `server.port`，同时把 `frontend/vite.config.ts` 里代理的 `target` 改成同一个端口。
+
+</details>
+
+<details>
+<summary><b>登录失败</b></summary>
+
+默认账号是 `admin` / `demo123`，定义在 `config/main/config.yaml` 的 `web_users` 段。依次排查：
+
+- 环境变量 `AT_WEB_ADMIN_USER` / `AT_WEB_ADMIN_PASS` 是否覆盖了它；
+- 本机层 `var/config/main/config.yaml` 是否改过它。可以在「通用配置」页把这个文件恢复成仓库默认，或直接删掉本机层文件后重启。
+
+</details>
+
+<details>
+<summary><b><code>pnpm type:check</code> 报错</b></summary>
+
+Vben 脚手架的严格 `vue-tsc` 检查在框架自带组件里有一批既有告警，不影响运行。交付以 `pnpm build` 通过为准。
+
+</details>
+
+## 致谢
+
+前端基于 [Vben Admin](https://github.com/vbenjs/vue-vben-admin) 2.11.5 和 [Ant Design Vue](https://antdv.com)。

@@ -117,21 +117,19 @@ def save_plan():
 
 @bp.route("/options", methods=["GET"])
 def options():
-    """返回各平台可选的店铺与 Agent（用于下拉），来自 config/agents/agents.json。
+    """返回各平台可选的店铺与 Agent（用于下拉），来自 agents/agents.json 的生效内容。
 
     Returns:
         {"options": {platform: {shop_name: [agent, ...]}}, "env": str}
     """
-    env = _current_env()
-    from pathlib import Path
+    from core.config_layers import load_effective
 
-    agents_path = Path(current_app.config["PROJECT_ROOT"]) / "config" / "agents" / "agents.json"
+    env = _current_env()
     out: dict = {}
     for p in _platforms():
         out[p] = {}
-    try:
-        data = json.loads(agents_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    data = load_effective(current_app.config["PROJECT_ROOT"], "agents/agents.json", {})
+    if not isinstance(data, dict):
         data = {}
 
     env_data = data.get("environments", {}).get(env, {})

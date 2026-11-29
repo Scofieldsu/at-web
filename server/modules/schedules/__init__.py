@@ -95,6 +95,7 @@ def _trigger(sch: dict):
         platform=sch.get("platform", ""),
         plan=sch.get("plan", {}),
         name=f"[定时]{sch.get('name', sch.get('id'))}",
+        source="scheduled",
     )
     sch["last_triggered_at"] = _now()
     sch["last_run"] = {

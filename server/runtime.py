@@ -24,7 +24,7 @@ def init(root: Path | str, env: str, platforms: list[dict]) -> None:
 
 
 def set_env(env: str) -> None:
-    """运行时切换当前环境（/api/env/current 修改 config/env.json 后调用，全局立即生效）。"""
+    """运行时切换当前环境（/api/env/current 写入 env.json 本机层后调用，全局立即生效）。"""
     global _env
     with _lock:
         _env = env or "dev"

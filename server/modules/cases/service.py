@@ -30,15 +30,11 @@ _remote_lock = threading.RLock()
 # ---------------------------------------------------------------- 用例目录
 
 def catalog() -> dict:
-    """读取 config/cases.json 用例目录。"""
+    """读取 cases.json 用例目录的生效内容（仓库默认 + 本机层）。"""
+    from core.config_layers import load_effective
     from server import runtime
-    path = runtime.project_root() / "config" / "cases.json"
-    if not path.exists():
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    data = load_effective(runtime.project_root(), "cases.json", {})
+    return data if isinstance(data, dict) else {}
 
 
 def all_cases() -> list[dict]:
@@ -57,6 +53,37 @@ def all_cases() -> list[dict]:
 
 # ---------------------------------------------------------------- 结果构造
 
+def _phase_view(test: dict) -> dict:
+    """按用例结果推出 setup / call / teardown 三个阶段（pytest-json-report 结构，报告详情按阶段展示）。"""
+    name = test.get("case_name") or str(test.get("nodeid", "")).split("::")[-1]
+    outcome = test.get("outcome", "passed")
+    duration = float(test.get("duration") or 0)
+    detail = test.get("traceback") or ""
+    if outcome == "passed":
+        result_line = "[OK] 断言通过"
+    elif outcome == "skipped":
+        detail = test.get("skipped") or "条件不满足（演示）"
+        result_line = f"[i] 跳过：{detail}"
+    else:
+        result_line = f"[error] {detail.splitlines()[0] if detail else '用例失败'}"
+    return {
+        "setup": {"outcome": "passed", "duration": round(duration * 0.1, 3),
+                  "stdout": f"[i] 准备环境：{test.get('module') or 'default'}\n[success] 前置检查完成\n"},
+        "call": {"outcome": outcome, "duration": round(duration * 0.8, 3),
+                 "stdout": f"[running] {name}\n{result_line}\n", "longrepr": detail},
+        "teardown": {"outcome": "passed", "duration": round(duration * 0.1, 3),
+                     "stdout": "[i] 清理现场\n"},
+    }
+
+
+def with_phases(report: dict) -> dict:
+    """给缺少阶段信息的历史报告补上 setup / call / teardown（已有的不动）。"""
+    for t in report.get("tests") or []:
+        if isinstance(t, dict) and "call" not in t:
+            t.update(_phase_view(t))
+    return report
+
+
 def build_report(platform: str, cases: list[dict], version: str, task_id: str = "") -> dict:
     """构造 pytest-json-report 结构的演示结果。"""
     tests = []
@@ -64,7 +91,7 @@ def build_report(platform: str, cases: list[dict], version: str, task_id: str = 
         duration = round(_rng.uniform(0.5, 12.0), 3)
         r = _rng.random()
         outcome = "passed" if r > 0.15 else ("failed" if r > 0.06 else "skipped")
-        tests.append({
+        test = {
             "nodeid": f"{c['path']}::{c['name']}",
             "case_name": c["name"],
             "module": c.get("module", ""),
@@ -75,7 +102,9 @@ def build_report(platform: str, cases: list[dict], version: str, task_id: str = 
                 "AssertionError: 演示失败（模拟断言错误）\n"
                 f"  at {c['path']}:42 in {c['name']}"
             ),
-        })
+        }
+        test.update(_phase_view(test))
+        tests.append(test)
     summary = {
         "total": len(tests),
         "passed": sum(1 for t in tests if t["outcome"] == "passed"),
@@ -246,10 +275,63 @@ def remove_remote_record(task_id: str) -> bool:
     return True
 
 
+_TERMINAL_STATUS = ("success", "failed", "stopped")
+
+
+def read_result_file(filename: str | None) -> dict | None:
+    """按文件名读 var/results/json 下的结果（只接受纯文件名）。"""
+    if not filename or Path(filename).name != filename:
+        return None
+    from server import runtime
+    f = runtime.project_root() / "var" / "results" / "json" / filename
+    if not f.is_file():
+        return None
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def remote_entry_view(record: dict) -> dict:
+    """远程索引条目 + 列表页按统一口径读取的字段（原字段保留）。
+
+    machine / case_count / version / source，以及已结束任务的报告摘要
+    summary / duration / tests_count / failed_cases（取自结果文件）。
+    """
+    e = dict(record)
+    e.setdefault("machine", record.get("target_machine", ""))
+    e.setdefault("case_count", len(record.get("cases") or []))
+    if not e.get("version"):
+        e["version"] = (record.get("plan") or {}).get("version", "")
+    if not e.get("source"):
+        e["source"] = "scheduled" if str(record.get("name", "")).startswith("[定时]") else "manual"
+    if record.get("status") in _TERMINAL_STATUS and "summary" not in e:
+        report = read_result_file(record.get("result_file"))
+        if report is not None:
+            tests = [t for t in report.get("tests") or [] if isinstance(t, dict)]
+            e["summary"] = report.get("summary") or {}
+            e["duration"] = report.get("duration", 0)
+            e["tests_count"] = len(tests)
+            e["failed_cases"] = [t.get("nodeid", "") for t in tests
+                                 if t.get("outcome") in ("failed", "error")][:20]
+            if not e["version"]:
+                e["version"] = report.get("version", "")
+    return e
+
+
 def submit_remote_task(target_machine: str, cases: list[str], platform: str = "",
-                       plan: dict | None = None, name: str = "") -> dict:
-    """提交"远程"任务 — 演示版：目标机即本机，本地执行并同步远程索引。"""
+                       plan: dict | None = None, name: str = "", *,
+                       source: str = "manual", marks: list[str] | None = None,
+                       mark_expr: str = "", skip_install: bool = False,
+                       keep_alive: bool = False) -> dict:
+    """提交"远程"任务 — 演示版：目标机即本机，本地执行并同步远程索引。
+
+    source: manual=手动 / scheduled=定时，落进索引供报告页筛选；
+    marks / mark_expr / skip_install / keep_alive 只记录并写进日志（演示引擎按用例文件执行）。
+    """
     # 延迟导入，避免 tasks 包初始化期的循环导入
+    from server import runtime
     from server.modules.tasks.service import get_scheduler
 
     now = int(time.time())
@@ -259,6 +341,7 @@ def submit_remote_task(target_machine: str, cases: list[str], platform: str = ""
         "task_id": task_id,
         "target_machine": target_machine,
         "platform": platform,
+        "env": runtime.current_env(),
         "cases": cases,
         "plan": plan or {},
         "name": name or f"远程:{platform or 'mixed'}",
@@ -271,6 +354,11 @@ def submit_remote_task(target_machine: str, cases: list[str], platform: str = ""
         "error": None,
         "result_file": None,
         "local_task_id": None,
+        "source": source or "manual",
+        "marks": list(marks or []),
+        "mark_expr": mark_expr or "",
+        "skip_install": bool(skip_install),
+        "keep_alive": bool(keep_alive),
     }
     # 读改写整体持锁，防止并发提交丢更新
     with _remote_lock:
@@ -309,6 +397,7 @@ def submit_remote_task(target_machine: str, cases: list[str], platform: str = ""
         plan_env = _current_env()
         plan_data = _extract_env(_read_raw(), plan_env).get(platform, {})
         version = (plan or {}).get("version") or plan_data.get("version", "")
+        record["version"] = version
 
         matched = [c for c in all_cases()
                    if (not platform or c["platform"] == platform)
@@ -319,6 +408,12 @@ def submit_remote_task(target_machine: str, cases: list[str], platform: str = ""
         steps = engine.plan_steps({"type": "cases", "platform": platform or "mixed",
                                    "cases": [c["name"] for c in matched]})
         live_log.write(task_id, f"{_ts()} [INFO] 环境: {plan_env}  版本: {version or '未配置'}  用例: {len(matched)}\n")
+        options = [label for flag, label in ((record["skip_install"], "跳过客户端安装"),
+                                             (record["keep_alive"], "保持客户端运行")) if flag]
+        if record["mark_expr"] or record["marks"]:
+            options.append(f"标记: {record['mark_expr'] or ' or '.join(record['marks'])}")
+        if options:
+            live_log.write(task_id, f"{_ts()} [INFO] 执行选项: {'；'.join(options)}\n")
 
         result = None
         failed = False

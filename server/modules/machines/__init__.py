@@ -105,6 +105,10 @@ def _probe_all(machines: list[dict]) -> list[dict]:
     for m in machines:
         health = _demo_health(m["ip"])
         entry = {**m, **health, "last_check": datetime.now().isoformat(timespec="seconds")}
+        if health.get("available"):
+            entry.setdefault("env", "dev")
+        else:
+            entry.pop("env", None)
         out.append(entry)
     return out
 
@@ -232,6 +236,62 @@ def set_label():
     return jsonify({"success": True, "updated": updated, "label": data.get("label", "")})
 
 
+@bp.route("/update-ip", methods=["POST"])
+def update_ip():
+    """修改机器 IP（本机条目由系统维护，不可改）。Body: {old_ip, port?, new_ip}"""
+    data = request.get_json(force=True, silent=True) or {}
+    old_ip = (data.get("old_ip") or "").strip()
+    new_ip = (data.get("new_ip") or "").strip()
+    if not old_ip or not new_ip:
+        return jsonify({"success": False, "error": "old_ip / new_ip 为必填参数"}), 400
+    try:
+        port = int(data.get("port") or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "port 必须为整数"}), 400
+
+    with _lock:
+        machines = _load_machines()
+        target = next((m for m in machines if m["ip"] == old_ip and m.get("port", DEFAULT_PORT) == port), None)
+        if target is None:
+            return jsonify({"success": False, "error": f"未找到 {old_ip}:{port}"}), 404
+        if target.get("is_local"):
+            return jsonify({"success": False, "error": "本机 IP 自动维护，不可修改"}), 400
+        if any(m is not target and m["ip"] == new_ip and m.get("port", DEFAULT_PORT) == port for m in machines):
+            return jsonify({"success": False, "error": f"{new_ip}:{port} 已在列表中"}), 409
+        target["ip"] = new_ip
+        _save_machines(machines)
+
+    logger.info("修改机器 IP: %s -> %s (port=%s)", old_ip, new_ip, port)
+    return jsonify({"success": True, "old_ip": old_ip, "new_ip": new_ip, "port": port})
+
+
+@bp.route("/set-env", methods=["POST"])
+def set_env():
+    """切换执行机的测试环境（演示：只记录在清单里）。Body: {ip, port?, env}"""
+    data = request.get_json(force=True, silent=True) or {}
+    ip = (data.get("ip") or "").strip()
+    env = (data.get("env") or "").strip()
+    if env not in ("dev", "prod"):
+        return jsonify({"success": False, "error": "env 只能是 dev / prod"}), 400
+    try:
+        port = int(data.get("port") or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "port 必须为整数"}), 400
+    if not _demo_health(ip).get("available"):
+        return jsonify({"success": False, "error": "机器离线，无法切换环境"}), 400
+
+    with _lock:
+        machines = _load_machines()
+        target = next((m for m in machines if m["ip"] == ip and m.get("port", DEFAULT_PORT) == port), None)
+        if target is None:
+            return jsonify({"success": False, "error": f"未找到 {ip}:{port}"}), 404
+        target["env"] = env
+        _save_machines(machines)
+
+    logger.info("切换机器环境: %s:%s -> %s", ip, port, env)
+    return jsonify({"success": True, "env": env})
+
+
 @bp.route("/check", methods=["GET"])
 def check_one():
     """探测单台机器。Query: ip, port"""
@@ -333,4 +393,17 @@ def update_log(update_id: str):
         "offset": offset + len(chunk),
         "total": len(lines),
         "finished": rec["status"] in ("success", "failed"),
+    })
+
+
+# ---------------------------------------------------------------- 重启本机服务（演示）
+
+@bp.route("/restart", methods=["POST"])
+def restart_service():
+    """重启本机服务让配置改动生效（演示：只记录请求，不停止 / 拉起进程）。"""
+    logger.info("收到重启服务请求（演示，未实际重启）")
+    return jsonify({
+        "success": True,
+        "restarted": False,
+        "note": "演示环境不会真正重启服务，已收到重启请求。",
     })

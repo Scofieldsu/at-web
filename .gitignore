@@ -14,7 +14,8 @@ frontend/node_modules/.cache/
 *.tsbuildinfo
 
 # ── 运行时生成（演示数据/日志/结果，启动自动重建）──
-var/
+# 只忽略仓库根目录的 var/，frontend/src/design/var/ 是样式变量源码
+/var/
 
 # ── 日志与临时文件 ──────────────────────────
 *.log
@@ -25,3 +26,4 @@ var/
 .idea/
 .vscode/
 *.swp
+.gstack/

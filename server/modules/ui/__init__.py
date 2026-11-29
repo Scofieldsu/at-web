@@ -5,8 +5,8 @@
 - /ui/events        SSE 实时消息流（嗅探页实时模式）
 - /ui/phrases       话术库（config/phrases/shopping_faq.json）
 - /ui/assets        演示素材池（图片/视频/卡片 URL）
-- /ui/send-*        发送类接口（记录一帧 + 触发 SSE）
-- /ui/send-batch    批量自动发送（后台线程 + 状态轮询）
+- /ui/send-*        发送类接口（记录一帧 + 触发 SSE；send-message 为消息发送页手动发文本）
+- /ui/send-batch    批量自动发送（后台线程 + 状态轮询，状态含 round / sent / failed / 各端口进度）
 - /ui/inject        消息注入（写入一帧）
 - /ui/actions       UI 操作列表（演示）
 - /ui/execute       执行 UI 操作（演示）
@@ -20,7 +20,6 @@ import threading
 import time
 import uuid
 from datetime import datetime
-from pathlib import Path
 
 from flask import Blueprint, Response, current_app, jsonify, request
 
@@ -65,16 +64,13 @@ def _now_ts() -> float:
 # ---------------------------------------------------------------- 配置读取
 
 def _phrases() -> list[dict]:
-    path = Path(current_app.config["PROJECT_ROOT"]) / "config" / "phrases" / "shopping_faq.json"
-    if not path.exists():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            data = data.get("faq") or data.get("phrases") or []
-        return data if isinstance(data, list) else []
-    except (OSError, json.JSONDecodeError):
-        return []
+    """话术 phrases/shopping_faq.json 的生效内容（仓库默认 + 本机层）。"""
+    from core.config_layers import load_effective
+
+    data = load_effective(current_app.config["PROJECT_ROOT"], "phrases/shopping_faq.json", [])
+    if isinstance(data, dict):
+        data = data.get("faq") or data.get("phrases") or []
+    return data if isinstance(data, list) else []
 
 
 # ---------------------------------------------------------------- 会话
@@ -107,7 +103,9 @@ def _ensure_conversations() -> None:
 
 
 def _append_message(direction: str, msg_type: str, user_name: str,
-                    channel: str, data: dict, record_id: str = "") -> dict:
+                    channel: str, data: dict, record_id: str = "",
+                    extra: dict | None = None) -> dict:
+    """记一帧消息。extra 可覆盖 conversation_id、追加 flow_id 等帧级字段。"""
     global _seq
     with _lock:
         _seq += 1
@@ -125,6 +123,8 @@ def _append_message(direction: str, msg_type: str, user_name: str,
             "content": data,
             "raw": json.dumps({"type": msg_type, "data": data}, ensure_ascii=False),
         }
+        if extra:
+            frame.update({k: v for k, v in extra.items() if v not in (None, "")})
         _messages.append(frame)
         if len(_messages) > 500:
             del _messages[:200]
@@ -209,12 +209,16 @@ def demo():
 
 @bp.route("/messages", methods=["GET"])
 def messages():
-    """历史消息帧。Query: limit"""
+    """历史消息帧。Query: limit, exclude（逗号分隔，type 含任一关键字的帧不返回，如 health）"""
     _seed_messages()  # 幂等：首次访问时预置演示历史，嗅探页默认有数据
     limit = request.args.get("limit", 200, type=int)
+    excludes = [x.strip().lower() for x in request.args.get("exclude", "").split(",") if x.strip()]
     with _lock:
-        frames = _messages[-limit:]
-    return jsonify(frames)
+        frames = list(_messages)
+    if excludes:
+        frames = [m for m in frames
+                  if not any(x in str(m.get("type", "")).lower() for x in excludes)]
+    return jsonify(frames[-limit:])
 
 
 @bp.route("/events", methods=["GET"])
@@ -290,6 +294,36 @@ def active_conversations():
 
 # ---------------------------------------------------------------- 发送类
 
+def _channel_by_type(platform_type, default: str = "platform_a") -> str:
+    """消息发送页的数字 platform_type → 平台 key（与 /env/users 同一份 platforms.json 编码）。"""
+    try:
+        ptype = int(platform_type)
+    except (TypeError, ValueError):
+        return default
+    from server import runtime
+    for i, p in enumerate(runtime.platforms(), start=1):
+        if (p.get("type") or i) == ptype:
+            return p["key"]
+    return default
+
+
+def _channel_of(data: dict, default: str = "platform_a") -> str:
+    """请求里的平台：channel 字符串优先，其次数字 platform_type。"""
+    ch = data.get("channel")
+    if isinstance(ch, str) and ch:
+        return ch
+    return _channel_by_type(data.get("platform_type"), default)
+
+
+def _sender_of(data: dict, default: str = "演示客服A") -> str:
+    """帧的 user_name：显式 user_name 优先，其次按浏览器买家端口命名。"""
+    if data.get("user_name"):
+        return str(data["user_name"])
+    if data.get("port"):
+        return f"port_{data['port']}"
+    return default
+
+
 def _send_response(data: dict, direction: str = "client_to_server",
                    msg_type: str = "reply-message", user: str = "演示客服A",
                    channel: str = "platform_a") -> dict:
@@ -303,24 +337,36 @@ def _send_response(data: dict, direction: str = "client_to_server",
 def send_text():
     data = request.get_json(force=True, silent=True) or {}
     text = data.get("text", "")
-    channel = data.get("channel", "platform_a")
-    user = data.get("user_name", "演示客服A")
     return jsonify(_send_response({"content": text}, msg_type="text-message",
-                                  user=user, channel=channel))
+                                  user=_sender_of(data), channel=_channel_of(data)))
+
+
+@bp.route("/send-message", methods=["POST"])
+def send_message():
+    """消息发送页手动发文本（演示）。Body: {port, platform_type, contact, message, safe_mode}"""
+    data = request.get_json(force=True, silent=True) or {}
+    text = str(data.get("message") or data.get("text") or "").strip()
+    if not text:
+        return jsonify({"success": False, "error": "message 不能为空"}), 400
+    return jsonify(_send_response({"content": text, "contact": data.get("contact", "")},
+                                  msg_type="text-message",
+                                  user=_sender_of(data), channel=_channel_of(data)))
 
 
 @bp.route("/send-image", methods=["POST"])
 def send_image():
     data = request.get_json(force=True, silent=True) or {}
     img = data.get("image_path", "/static/demo_img_1.png")
-    return jsonify(_send_response({"image_path": img}, msg_type="image-message"))
+    return jsonify(_send_response({"image_path": img}, msg_type="image-message",
+                                  user=_sender_of(data), channel=_channel_of(data)))
 
 
 @bp.route("/send-video", methods=["POST"])
 def send_video():
     data = request.get_json(force=True, silent=True) or {}
     video = data.get("video_path", "/static/demo_video_1.mp4")
-    return jsonify(_send_response({"video_path": video}, msg_type="video-message"))
+    return jsonify(_send_response({"video_path": video}, msg_type="video-message",
+                                  user=_sender_of(data), channel=_channel_of(data)))
 
 
 @bp.route("/send-card", methods=["POST"])
@@ -328,7 +374,8 @@ def send_card():
     data = request.get_json(force=True, silent=True) or {}
     url = data.get("card_url", "/static/demo_card_1.png")
     return jsonify(_send_response({"card_url": url, "type": "card"},
-                                  msg_type="card-message"))
+                                  msg_type="card-message",
+                                  user=_sender_of(data), channel=_channel_of(data)))
 
 
 @bp.route("/send-order", methods=["POST"])
@@ -336,14 +383,40 @@ def send_order():
     data = request.get_json(force=True, silent=True) or {}
     text = data.get("order_text", "演示订单：demo-sku-001 × 1")
     return jsonify(_send_response({"order_text": text, "type": "order"},
-                                  msg_type="order-message"))
+                                  msg_type="order-message",
+                                  user=_sender_of(data), channel=_channel_of(data)))
 
 
 # ---------------------------------------------------------------- 批量自动发送
 
+_BATCH_TYPES = ("text", "image", "video", "card")
+
+
+def _batch_content(mtype: str, data: dict, phrases: list[dict]) -> tuple[str, dict]:
+    """批量发送单条消息：按类型从请求带来的素材池 / 自定义列表 / 话术库里随机取。"""
+    if mtype == "random":
+        mtype = _rng.choice(_BATCH_TYPES)
+    if mtype == "image" and data.get("image_pool"):
+        return "image-message", {"image_path": _rng.choice(data["image_pool"])}
+    if mtype == "video" and data.get("video_pool"):
+        return "video-message", {"video_path": _rng.choice(data["video_pool"])}
+    if mtype == "card" and data.get("card_pool"):
+        return "card-message", {"card_url": _rng.choice(data["card_pool"]), "type": "card"}
+    pool = data.get("message_list") or [p.get("a") or p.get("q") for p in phrases if isinstance(p, dict)]
+    pool = [x for x in pool if x] or ["这是演示话术"]
+    return "text-message", {"content": _rng.choice(pool)}
+
+
 @bp.route("/send-batch", methods=["POST"])
 def send_batch():
-    """启动批量自动发送。Body: {ports, contact, total_rounds, message_type, ...}"""
+    """启动批量自动发送（演示：各间隔按 1/10 加速）。
+
+    Body: {ports, platform_type, port_platforms?, contact, messages_per_round,
+           total_rounds(-1 = 无限), send_interval, round_interval, message_type,
+           message_list?, image_pool?, video_pool?, card_pool?, ...}
+    状态: {task_id, status, round, sent, failed, progress, error,
+           ports: {"<port>": {status, round, sent, failed}}, ...}
+    """
     data = request.get_json(force=True, silent=True) or {}
     ports = data.get("ports") or []
     if not ports:
@@ -351,42 +424,65 @@ def send_batch():
     task_id = f"batch_{uuid.uuid4().hex[:8]}"
 
     rounds = int(data.get("total_rounds", 1) or 1)
+    per_round = max(1, int(data.get("messages_per_round", 1) or 1))
     mtype = data.get("message_type", "text")
-    interval = float(data.get("send_interval", 1) or 1)
+    interval = float(data.get("send_interval", 1) or 0)
+    round_interval = float(data.get("round_interval", 0) or 0)
+    contact = data.get("contact", "")
+    port_platforms = data.get("port_platforms") or {}
+    default_channel = _channel_of(data)
+    channels = {p: _channel_by_type(port_platforms.get(str(p), port_platforms.get(p)), default_channel)
+                if port_platforms else default_channel for p in ports}
+    phrases = _phrases()
 
     def _run():
         state = _batch_tasks[task_id]
-        state["status"] = "running"
-        total = len(ports) * rounds
-        sent = 0
-        failed = 0
-        for r in range(rounds):
+        per_port = state["ports"]
+        total = len(ports) * rounds * per_round if rounds > 0 else 0
+        r = 0
+        while rounds < 0 or r < rounds:
+            r += 1
+            state["round"] = r
             for p in ports:
+                ps = per_port[str(p)]
+                ps["round"] = r
+                for _ in range(per_round):
+                    if state.get("cancelled"):
+                        break
+                    try:
+                        frame_type, content = _batch_content(mtype, data, phrases)
+                        content.update({"port": p, "round": r, "contact": contact})
+                        _append_message("client_to_server", frame_type,
+                                        f"port_{p}", channels[p], content)
+                        ps["sent"] += 1
+                        state["sent"] += 1
+                    except Exception as e:  # noqa: BLE001
+                        ps["failed"] += 1
+                        state["failed"] += 1
+                        state["error"] = str(e)
+                    if total:
+                        state["progress"] = int((state["sent"] + state["failed"]) / total * 100)
+                    time.sleep(max(0.1, interval * 0.1))
                 if state.get("cancelled"):
-                    state["status"] = "stopped"
                     break
-                try:
-                    _append_message("client_to_server", f"batch-{mtype}",
-                                    f"port_{p}", "platform_a",
-                                    {"port": p, "round": r + 1,
-                                     "contact": data.get("contact", "")})
-                    sent += 1
-                except Exception:  # noqa: BLE001
-                    failed += 1
-                state["sent"] = sent
-                state["failed"] = failed
-                state["progress"] = int((sent + failed) / total * 100)
-                time.sleep(max(0.1, interval * 0.1))
             if state.get("cancelled"):
                 break
-        if state["status"] == "running":
-            state["status"] = "completed"
+            if (rounds < 0 or r < rounds) and round_interval > 0:
+                time.sleep(round_interval * 0.1)
+        final = "stopped" if state.get("cancelled") else "completed"
+        state["status"] = final
+        for ps in per_port.values():
+            ps["status"] = final
+        if final == "completed":
             state["progress"] = 100
 
+    # 直接以 running 入表：前端启动后立刻刷新顶栏状态，pending 会被当成已结束
     _batch_tasks[task_id] = {
-        "task_id": task_id, "status": "pending", "sent": 0, "failed": 0,
-        "progress": 0, "cancelled": False,
-        "ports": ports, "rounds": rounds, "message_type": mtype,
+        "task_id": task_id, "status": "running", "round": 0, "sent": 0, "failed": 0,
+        "progress": 0, "error": "", "cancelled": False,
+        "ports": {str(p): {"status": "running", "round": 0, "sent": 0, "failed": 0}
+                  for p in ports},
+        "rounds": rounds, "message_type": mtype,
     }
     t = threading.Thread(target=_run, daemon=True)
     t.start()
@@ -556,10 +652,13 @@ def quick_inject():
     dry_run = data.get("dry_run", False)
     if not dry_run:
         _ensure_sse_worker()
-        direction = "client_to_server" if tpl.get("from_client") else "server_to_client"
+        from_client = data.get("from_client", tpl.get("from_client"))
+        direction = "client_to_server" if from_client else "server_to_client"
         user = conv["user_name"] if conv else "演示买家小王"
         channel = conv["platform"] if conv else "platform_a"
-        _append_message(direction, tpl["type"], user, channel, rendered)
+        _append_message(direction, tpl["type"], user, channel, rendered,
+                        extra={"conversation_id": conv["conversation_id"] if conv else "",
+                               "flow_id": data.get("flow_id")})
 
     return jsonify({"success": True, "injected_to": 1,
                     "dry_run": bool(dry_run), "message": message})
@@ -567,7 +666,10 @@ def quick_inject():
 
 @bp.route("/inject", methods=["POST"])
 def inject():
-    """消息注入（演示）。"""
+    """消息注入（演示）。Body: {content, from_client?, flow_id?, channel?, wait?}
+
+    content 为完整报文时取其 type / data 记帧；from_client 决定方向（缺省服务端下发）。
+    """
     data = request.get_json(force=True, silent=True) or {}
     content = data.get("content", {})
     if isinstance(content, str):
@@ -575,9 +677,17 @@ def inject():
             content = json.loads(content)
         except (ValueError, TypeError):
             content = {"content": content}
+    msg_type = "injected-message"
+    body = content
+    if isinstance(content, dict) and isinstance(content.get("type"), str) and content["type"]:
+        msg_type = content["type"]
+        body = content.get("data", {k: v for k, v in content.items() if k != "type"})
+    from_client = bool(data.get("from_client"))
+    direction = "client_to_server" if from_client else "server_to_client"
     _ensure_sse_worker()
-    _append_message("server_to_client", "injected-message", "演示客服A",
-                    data.get("channel", "platform_a"), content)
+    _append_message(direction, msg_type, "演示买家小王" if from_client else "演示客服A",
+                    data.get("channel", "platform_a"), body,
+                    extra={"flow_id": data.get("flow_id")})
     return jsonify({"success": True, "injected_to": 1})
 
 

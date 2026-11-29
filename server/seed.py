@@ -38,8 +38,8 @@ _PLATFORM_VERSIONS = {
 # 每个平台的用例集（nodeid 风格的演示用例）
 _CASES = {
     "platform_a": [
-        ("install", "test_install_rpa_smoke"),
-        ("install", "test_install_rpa_full"),
+        ("install", "test_install_client_smoke"),
+        ("install", "test_install_client_full"),
         ("online", "test_agent_online"),
         ("online", "test_agent_reconnect"),
         ("message", "test_send_text_reply"),
@@ -50,8 +50,8 @@ _CASES = {
         ("message", "test_forbidden_word_filter"),
     ],
     "platform_b": [
-        ("install", "test_install_rpa_smoke"),
-        ("install", "test_install_rpa_full"),
+        ("install", "test_install_client_smoke"),
+        ("install", "test_install_client_full"),
         ("online", "test_agent_online"),
         ("online", "test_agent_reconnect"),
         ("message", "test_send_text_reply"),
@@ -62,7 +62,7 @@ _CASES = {
         ("message", "test_batch_message"),
     ],
     "platform_c": [
-        ("install", "test_install_rpa_smoke"),
+        ("install", "test_install_client_smoke"),
         ("online", "test_agent_online"),
         ("message", "test_send_text_reply"),
         ("message", "test_send_image_reply"),
@@ -70,8 +70,8 @@ _CASES = {
         ("message", "test_idempotent_reply"),
     ],
     "platform_d": [
-        ("install", "test_install_rpa_smoke"),
-        ("install", "test_install_rpa_full"),
+        ("install", "test_install_client_smoke"),
+        ("install", "test_install_client_full"),
         ("online", "test_agent_online"),
         ("message", "test_send_text_reply"),
         ("message", "test_send_card_reply"),
@@ -106,7 +106,7 @@ def seed_all(project_root: Path, platforms: list[dict]) -> None:
     _seed_version_records(data_dir, keys)
     _seed_proxy_rules(data_dir)
     _seed_schedules(data_dir)
-    _seed_remote_tasks(data_dir)
+    _seed_remote_tasks(data_dir, results_dir)
     _seed_machines(data_dir)
     _seed_results(results_dir, keys)
     logger.info("演示数据填充完成")
@@ -132,8 +132,8 @@ _CASE_DOCS = {
 
 # 子场景（参数化测试 id）
 _CASE_SCENARIOS = {
-    "test_install_rpa_smoke": ["main", "quick"],
-    "test_install_rpa_full": ["main", "upgrade"],
+    "test_install_client_smoke": ["main", "quick"],
+    "test_install_client_full": ["main", "upgrade"],
     "test_agent_online": ["first_login", "relogin"],
     "test_agent_reconnect": ["network_drop", "agent_restart"],
     "test_send_text_reply": ["greeting", "stock", "shipping"],
@@ -177,36 +177,54 @@ def _seed_cases_config(config_root: Path, keys: list[str]) -> None:
 
 # ---------------------------------------------------------------- 远程任务索引
 
-def _seed_remote_tasks(data_dir: Path) -> None:
-    """种子远程任务记录（历史，全部已结束）。"""
+# (执行机, 平台, 环境, 来源, 几小时前, 结果)；auto_version = 新版本构建完成后自动触发的回归（总览「回归流水线」只看这类）
+_REMOTE_TASK_SPECS = [
+    ("10.0.0.11", "platform_a", "dev", "manual", 48, "success"),
+    ("10.0.0.12", "platform_b", "dev", "manual", 26, "success"),
+    ("10.0.0.13", "platform_c", "dev", "manual", 24, "failed"),
+    ("10.0.0.11", "platform_a", "dev", "auto_version", 6, "success"),
+    ("10.0.0.15", "platform_a", "prod", "auto_version", 5, "success"),
+    ("10.0.0.12", "platform_b", "dev", "auto_version", 8, "failed"),
+    ("10.0.0.13", "platform_c", "dev", "auto_version", 10, "success"),
+    ("10.0.0.16", "platform_d", "prod", "auto_version", 3, "success"),
+]
+
+
+def remote_task_record(results_dir: Path, ip: str, platform: str, env: str, source: str,
+                       hours_ago: float, status: str, now: float | None = None) -> dict:
+    """一条已结束的演示远程任务，并写出与状态一致的结果报告。"""
+    ts = int((now or _now_ts()) - hours_ago * 3600)
+    version = _PLATFORM_VERSIONS.get(platform, ["1.0.0"])[0]
+    fail_case = ""
+    if status != "success":
+        fail_case = next((c for m, c in _CASES.get(platform, []) if m == "message"), "")
+    result_file = write_report(results_dir, platform, version, ts + 3, fail_case=fail_case)
+    name = f"新版本回归:{platform} v{version}" if source == "auto_version" else f"远程回归:{platform}"
+    return {
+        "task_id": f"task_{ts}_{ip.replace('.', '_')}",
+        "target_machine": ip,
+        "platform": platform,
+        "env": env,
+        "cases": [f"cases/{platform}/"],
+        "plan": {"version": version, "shop": "", "agent": ""},
+        "name": name,
+        "created_at": ts,
+        "status": status,
+        "started_at": ts + 3,
+        "finished_at": ts + 420,
+        "progress": 100,
+        "exit_code": 0 if status == "success" else 1,
+        "error": None if status == "success" else f"用例 {fail_case} 失败（演示）",
+        "result_file": result_file,
+        "source": source,
+    }
+
+
+def _seed_remote_tasks(data_dir: Path, results_dir: Path) -> None:
+    """种子远程任务记录（历史，全部已结束，新的在前），并写出各自的结果报告。"""
     now = _now_ts()
-    records = []
-    specs = [
-        ("10.0.0.11", "platform_a", 2, "success", 1),
-        ("10.0.0.12", "platform_b", 1, "success", 2),
-        ("10.0.0.13", "platform_c", 1, "failed", 3),
-    ]
-    for i, (ip, platform, days_ago, status, _n) in enumerate(specs):
-        ts = int(now - days_ago * 86400)
-        task_id = f"task_{ts}_{ip.replace('.', '_')}"
-        cases = [f"cases/{platform}/"]
-        finished = ts + 420
-        records.append({
-            "task_id": task_id,
-            "target_machine": ip,
-            "platform": platform,
-            "cases": cases,
-            "plan": {"version": _PLATFORM_VERSIONS.get(platform, ["1.0.0"])[0], "shop": "", "agent": ""},
-            "name": f"远程回归:{platform}",
-            "created_at": ts,
-            "status": status,
-            "started_at": ts + 3,
-            "finished_at": finished,
-            "progress": 100,
-            "exit_code": 0 if status == "success" else 1,
-            "error": None if status == "success" else "用例 test_send_image_reply 失败（演示）",
-            "result_file": f"batch_{platform}_{datetime.fromtimestamp(ts).strftime('%Y%m%d_%H%M%S')}.json",
-        })
+    records = [remote_task_record(results_dir, *spec, now=now) for spec in _REMOTE_TASK_SPECS]
+    records.sort(key=lambda r: r["created_at"], reverse=True)
     path = data_dir / "remote_tasks.json"
     path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -401,7 +419,7 @@ def _seed_schedules(data_dir: Path) -> None:
             "spec": {"type": "interval", "interval_hours": 1},
             "target_machine": "10.0.0.13",
             "platform": "platform_c",
-            "cases": ["cases/platform_c/test_install_rpa_smoke.py"],
+            "cases": ["cases/platform_c/test_install_client_smoke.py"],
             "plan": {},
             "created_at": (now - timedelta(days=7)).isoformat(timespec="seconds"),
             "next_run_at": (now + timedelta(hours=1)).isoformat(timespec="seconds"),
@@ -417,57 +435,76 @@ def _seed_schedules(data_dir: Path) -> None:
 
 def _seed_results(results_dir: Path, keys: list[str]) -> None:
     """生成 12 份历史执行报告（每平台 4 份）+ 对应日志，时间分布在过去 14 天。"""
+    for key in keys:
+        version = _PLATFORM_VERSIONS.get(key, ["1.0.0"])[0]
+        for i in range(4):
+            run_ts = _now_ts() - (i * 3 + _RNG.randint(0, 20)) * 86400
+            write_report(results_dir, key, version, run_ts)
+
+
+def write_report(
+    results_dir: Path,
+    key: str,
+    version: str,
+    run_ts: float,
+    filename: str | None = None,
+    fail_case: str | None = None,
+) -> str:
+    """写一份演示执行报告 + 对应日志，返回报告文件名。
+
+    fail_case 为 None 时按随机分布出结果；给了用例名时只有它失败，其余全部通过（远程任务种子用，
+    保证报告和任务状态一致）；给空字符串表示全部通过。
+    """
     json_dir = results_dir / "json"
     log_dir = results_dir / "logs"
     json_dir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
 
-    for key in keys:
-        version = _PLATFORM_VERSIONS.get(key, ["1.0.0"])[0]
-        for i in range(4):
-            run_ts = _now_ts() - (i * 3 + _RNG.randint(0, 20)) * 86400
-            ts_str = datetime.fromtimestamp(run_ts).strftime("%Y%m%d_%H%M%S")
-            label = datetime.fromtimestamp(run_ts).strftime("%Y-%m-%d %H:%M:%S")
-            filename = f"batch_{key}_{ts_str}.json"
+    label = datetime.fromtimestamp(run_ts).strftime("%Y-%m-%d %H:%M:%S")
+    filename = filename or f"batch_{key}_{datetime.fromtimestamp(run_ts).strftime('%Y%m%d_%H%M%S')}.json"
 
-            tests = []
-            for module, case_name in _CASES.get(key, []):
-                duration = round(_RNG.uniform(0.5, 12.0), 3)
-                r = _RNG.random()
-                outcome = "passed" if r > 0.12 else ("failed" if r > 0.05 else "skipped")
-                tests.append({
-                    "nodeid": f"cases/{key}/{case_name}.py::{case_name}",
-                    "case_name": case_name,
-                    "module": module,
-                    "outcome": outcome,
-                    "duration": duration,
-                    "skipped": None if outcome != "skipped" else "条件不满足（演示）",
-                    "traceback": "" if outcome == "passed" else "AssertionError: 演示失败（模拟断言错误）\n  at cases/.../test_x.py:42",
-                })
+    tests = []
+    for module, case_name in _CASES.get(key, []):
+        duration = round(_RNG.uniform(0.5, 12.0), 3)
+        if fail_case is None:
+            r = _RNG.random()
+            outcome = "passed" if r > 0.12 else ("failed" if r > 0.05 else "skipped")
+        else:
+            outcome = "failed" if case_name == fail_case else "passed"
+        tests.append({
+            "nodeid": f"cases/{key}/{case_name}.py::{case_name}",
+            "case_name": case_name,
+            "module": module,
+            "outcome": outcome,
+            "duration": duration,
+            "skipped": None if outcome != "skipped" else "条件不满足（演示）",
+            "traceback": "" if outcome == "passed" else "AssertionError: 演示失败（模拟断言错误）\n  at cases/.../test_x.py:42",
+        })
 
-            summary = {
-                "total": len(tests),
-                "passed": sum(1 for t in tests if t["outcome"] == "passed"),
-                "failed": sum(1 for t in tests if t["outcome"] == "failed"),
-                "skipped": sum(1 for t in tests if t["outcome"] == "skipped"),
-            }
-            report = {
-                "task_name": f"batch:{key}:{version}",
-                "task_id": _RNG.randbytes(6).hex()[:12],
-                "created": label,
-                "duration": round(sum(t["duration"] for t in tests) + _RNG.uniform(2, 8), 2),
-                "platform": key,
-                "version": version,
-                "summary": summary,
-                "tests": tests,
-            }
-            (json_dir / filename).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    summary = {
+        "total": len(tests),
+        "passed": sum(1 for t in tests if t["outcome"] == "passed"),
+        "failed": sum(1 for t in tests if t["outcome"] == "failed"),
+        "skipped": sum(1 for t in tests if t["outcome"] == "skipped"),
+    }
+    report = {
+        "task_name": f"batch:{key}:{version}",
+        "task_id": _RNG.randbytes(6).hex()[:12],
+        "created": label,
+        "duration": round(sum(t["duration"] for t in tests) + _RNG.uniform(2, 8), 2),
+        "platform": key,
+        "version": version,
+        "summary": summary,
+        "tests": tests,
+    }
+    (json_dir / filename).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-            # 对应日志（演示格式，与源平台 test_run.log 风格一致）
-            lines = [f"{label} [INFO] 开始批量执行 {key} v{version}（{summary['total']} 条用例）"]
-            for t in tests:
-                icon = "[OK]" if t["outcome"] == "passed" else ("[!]" if t["outcome"] == "failed" else "[SKIP]")
-                lines.append(f"{label} {icon} {t['case_name']} ({t['duration']}s)")
-            lines.append(f"{label} [Latency] p50={_RNG.randint(40, 90)}ms p95={_RNG.randint(120, 300)}ms max={_RNG.randint(300, 900)}ms")
-            lines.append(f"{label} [结果] 通过 {summary['passed']} / 失败 {summary['failed']} / 跳过 {summary['skipped']}")
-            (log_dir / filename.replace(".json", ".log")).write_text("\n".join(lines), encoding="utf-8")
+    # 对应日志（演示格式，与源平台 test_run.log 风格一致）
+    lines = [f"{label} [INFO] 开始批量执行 {key} v{version}（{summary['total']} 条用例）"]
+    for t in tests:
+        icon = "[OK]" if t["outcome"] == "passed" else ("[!]" if t["outcome"] == "failed" else "[SKIP]")
+        lines.append(f"{label} {icon} {t['case_name']} ({t['duration']}s)")
+    lines.append(f"{label} [Latency] p50={_RNG.randint(40, 90)}ms p95={_RNG.randint(120, 300)}ms max={_RNG.randint(300, 900)}ms")
+    lines.append(f"{label} [结果] 通过 {summary['passed']} / 失败 {summary['failed']} / 跳过 {summary['skipped']}")
+    (log_dir / filename.replace(".json", ".log")).write_text("\n".join(lines), encoding="utf-8")
+    return filename

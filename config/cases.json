@@ -1,8 +1,8 @@
 {
   "platform_a": [
     {
-      "file": "cases/platform_a/test_install_rpa_smoke.py",
-      "name": "test_install_rpa_smoke",
+      "file": "cases/platform_a/test_install_client_smoke.py",
+      "name": "test_install_client_smoke",
       "module": "install",
       "marks": [
         "platform_a",
@@ -16,8 +16,8 @@
       ]
     },
     {
-      "file": "cases/platform_a/test_install_rpa_full.py",
-      "name": "test_install_rpa_full",
+      "file": "cases/platform_a/test_install_client_full.py",
+      "name": "test_install_client_full",
       "module": "install",
       "marks": [
         "platform_a",
@@ -154,8 +154,8 @@
   ],
   "platform_b": [
     {
-      "file": "cases/platform_b/test_install_rpa_smoke.py",
-      "name": "test_install_rpa_smoke",
+      "file": "cases/platform_b/test_install_client_smoke.py",
+      "name": "test_install_client_smoke",
       "module": "install",
       "marks": [
         "platform_b",
@@ -169,8 +169,8 @@
       ]
     },
     {
-      "file": "cases/platform_b/test_install_rpa_full.py",
-      "name": "test_install_rpa_full",
+      "file": "cases/platform_b/test_install_client_full.py",
+      "name": "test_install_client_full",
       "module": "install",
       "marks": [
         "platform_b",
@@ -308,8 +308,8 @@
   ],
   "platform_c": [
     {
-      "file": "cases/platform_c/test_install_rpa_smoke.py",
-      "name": "test_install_rpa_smoke",
+      "file": "cases/platform_c/test_install_client_smoke.py",
+      "name": "test_install_client_smoke",
       "module": "install",
       "marks": [
         "platform_c",
@@ -401,8 +401,8 @@
   ],
   "platform_d": [
     {
-      "file": "cases/platform_d/test_install_rpa_smoke.py",
-      "name": "test_install_rpa_smoke",
+      "file": "cases/platform_d/test_install_client_smoke.py",
+      "name": "test_install_client_smoke",
       "module": "install",
       "marks": [
         "platform_d",
@@ -416,8 +416,8 @@
       ]
     },
     {
-      "file": "cases/platform_d/test_install_rpa_full.py",
-      "name": "test_install_rpa_full",
+      "file": "cases/platform_d/test_install_client_full.py",
+      "name": "test_install_client_full",
       "module": "install",
       "marks": [
         "platform_d",

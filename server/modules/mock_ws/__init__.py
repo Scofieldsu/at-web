@@ -3,7 +3,9 @@
 源平台此模块驱动真实 mock WS 服务；通用框架版保留相同 API 契约：
 - 启停为内存状态机，运行期间后台线程周期性产生演示连接/消息日志
 - 模板来自 config/mock_templates.json（seed 预置）
-- 日志为增量拉取（after=seq），前端轮询
+- 日志为增量拉取（after=seq，返回 last_seq），前端轮询；连接相关日志带 cid，
+  业务帧带 detail（user_name / nick_name / conversation_id），供前端「选用连接 → 带出会话」
+- 下发支持 target=cid 只发给指定连接（all / * / 空 = 广播）
 """
 from __future__ import annotations
 
@@ -52,28 +54,23 @@ def _now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _templates_file() -> Path:
+def _project_root() -> Path:
     try:
         from server import runtime
-        root = runtime.project_root()
+        return runtime.project_root()
     except Exception:  # noqa: BLE001 — 回退到请求上下文
-        root = Path(current_app.config["PROJECT_ROOT"])
-    return root / "config" / "mock_templates.json"
+        return Path(current_app.config["PROJECT_ROOT"])
 
 
 def _load_templates() -> list[dict]:
-    """读取模板（兼容两种存储格式）。
+    """读取 mock_templates.json 的生效内容（兼容两种存储格式）。
 
     - list：按序返回
     - dict：按 key 索引（含 ``_`` 开头的说明键会被跳过）→ 转 list
     """
-    f = _templates_file()
-    if not f.exists():
-        return []
-    try:
-        data = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
+    from core.config_layers import load_effective
+
+    data = load_effective(_project_root(), "mock_templates.json", [])
     if isinstance(data, list):
         return data
     if isinstance(data, dict):
@@ -82,7 +79,8 @@ def _load_templates() -> list[dict]:
 
 
 def _append_log(direction: str, kind: str, summary: str,
-                msg_type: str = "", raw: str = "", channel: str = "") -> dict:
+                msg_type: str = "", raw: str = "", channel: str = "",
+                cid: str = "", detail: dict | None = None) -> dict:
     global _seq
     with _lock:
         _seq += 1
@@ -96,19 +94,50 @@ def _append_log(direction: str, kind: str, summary: str,
             "raw": raw[:2000],
             "channel": channel,
         }
+        if cid:
+            item["cid"] = cid
+        detail = {k: v for k, v in (detail or {}).items() if v}
+        if detail:
+            item["detail"] = detail
         _logs.append(item)
         if len(_logs) > 2000:
             del _logs[:500]
         return item
 
 
+# 选择会话后前端随参数带来的会话字段，渲染时写进报文 data
+_SESSION_KEYS = ("user_name", "nick_name", "conversation_id")
+
+
 def _render_template(tpl: dict, params: dict) -> dict:
-    """按模板构造报文（演示报文结构）。"""
-    msg = {"type": tpl.get("frame_type", "reply-message"), "data": {}}
+    """按模板构造报文（演示报文结构）。
+
+    data_fields 同名参数直接覆盖；msg_list 里的 content 取参数 content；
+    会话字段（user_name / nick_name / conversation_id）有值就带入 data；
+    request_id / task_id / record_id 每次生成新值。
+    """
+    data: dict = {}
     for key, default in (tpl.get("data_fields") or {}).items():
         value = params.get(key, default)
-        msg["data"][key] = value
-    return msg
+        if key == "msg_list" and isinstance(value, list):
+            value = [
+                {**item,
+                 "record_id": uuid.uuid4().hex[:12],
+                 **({"content": params["content"]} if params.get("content") else {})}
+                if isinstance(item, dict) else item
+                for item in value
+            ]
+        data[key] = value
+    for key in _SESSION_KEYS:
+        if params.get(key):
+            data[key] = params[key]
+    return {
+        "type": tpl.get("frame_type", "reply-message"),
+        "request_id": uuid.uuid4().hex,
+        "task_id": uuid.uuid4().hex,
+        "priority": 2,
+        "data": data,
+    }
 
 
 def _worker_loop():
@@ -128,18 +157,22 @@ def _worker_loop():
             cid = f"cid_{uuid.uuid4().hex[:8]}"
             channel = _rng.choice(_CHANNELS)
             nick = _rng.choice(_NICKS)
-            conns.append({"cid": cid, "channel": channel, "nick": nick})
+            conns.append({"cid": cid, "channel": channel, "nick": nick,
+                          "conversation_id": f"conv_{uuid.uuid4().hex[:8]}"})
             _state["connections"] = conns
             _append_log("recv", "connect", f"{nick} 建立 WS 连接（{channel}）",
-                        channel=channel)
+                        channel=channel, cid=cid)
         elif r < 0.3 and conns:
             victim = _rng.choice(conns)
             conns.remove(victim)
             _state["connections"] = conns
             _append_log("recv", "disconnect", f"{victim['nick']} 断开连接（{victim['channel']}）",
-                        channel=victim["channel"])
+                        channel=victim["channel"], cid=victim["cid"])
         elif conns:
             conn = _rng.choice(conns)
+            conv_id = conn.get("conversation_id") or f"conv_{uuid.uuid4().hex[:8]}"
+            session = {"user_name": conn["nick"], "nick_name": conn["nick"],
+                       "conversation_id": conv_id}
             msg_type = _rng.choice(["customer-question", "order-notify", "system-notice"])
             product_id, product_name = _rng.choice(_PRODUCTS)
             content = _rng.choice([
@@ -153,28 +186,32 @@ def _worker_loop():
                 "type": msg_type,
                 "data": {
                     "user_name": conn["nick"],
-                    "conversation_id": f"conv_{uuid.uuid4().hex[:8]}",
+                    "conversation_id": conv_id,
                     "content": content,
                     "product_id": product_id,
                     "product_name": product_name,
                 },
             }
-            item = _append_log("recv", "frame", f"{conn['nick']}: {content}",
-                               msg_type=msg_type,
-                               raw=json.dumps(payload, ensure_ascii=False),
-                               channel=conn["channel"])
+            _append_log("recv", "frame", f"{conn['nick']}: {content}",
+                        msg_type=msg_type,
+                        raw=json.dumps(payload, ensure_ascii=False),
+                        channel=conn["channel"], cid=conn["cid"],
+                        detail={**session, "product_id": product_id,
+                                "product_name": product_name})
             # 自动回复（send 方向）
             if _rng.random() < 0.7:
                 reply = {
                     "type": "reply-message",
                     "data": {"msg_list": [{"record_id": uuid.uuid4().hex[:12],
                                            "type": "TEXT",
-                                           "content": "您好，感谢您的咨询（演示自动回复）"}]},
+                                           "content": "您好，感谢您的咨询（演示自动回复）"}],
+                             "user_name": conn["nick"],
+                             "conversation_id": conv_id},
                 }
                 _append_log("send", "frame", f"自动回复 → {conn['nick']}",
                             msg_type="reply-message",
                             raw=json.dumps(reply, ensure_ascii=False),
-                            channel=conn["channel"])
+                            channel=conn["channel"], cid=conn["cid"], detail=session)
 
 
 def _ensure_worker():
@@ -277,10 +314,18 @@ def preview():
 
 @bp.route("/send", methods=["POST"])
 def send():
-    """向客户端推送消息（演示）。Body: {template, params} 或 {message}"""
+    """向客户端推送消息（演示）。Body: {template, params, target?} 或 {message, target?}
+
+    target 为连接 cid 时只发给该连接；all / * / 空为广播。返回 {ok, sent, connected}。
+    """
     with _lock:
         conns = list(_state["connections"])
     data = request.get_json(force=True, silent=True) or {}
+    target = str(data.get("target") or "all")
+    if target not in ("all", "*"):
+        conns = [c for c in conns if c["cid"] == target]
+        if not conns:
+            return jsonify({"ok": False, "error": f"连接 {target} 不在线（可能已断开），请重新选择"}), 400
 
     if data.get("message"):
         msg = data["message"]
@@ -293,10 +338,13 @@ def send():
         tpl_key = tpl.get("key")
 
     raw = json.dumps(msg, ensure_ascii=False)
+    body = msg.get("data") if isinstance(msg.get("data"), dict) else {}
     sent = 0
     for conn in conns:
         _append_log("send", "frame", f"下发 {msg.get('type', '?')} → {conn['nick']}",
-                    msg_type=msg.get("type", ""), raw=raw, channel=conn["channel"])
+                    msg_type=msg.get("type", ""), raw=raw, channel=conn["channel"],
+                    cid=conn["cid"],
+                    detail={k: body.get(k) for k in _SESSION_KEYS})
         sent += 1
     if not conns:
         # 无连接时也记一条日志，便于演示
@@ -308,11 +356,12 @@ def send():
 
 @bp.route("/logs", methods=["GET"])
 def logs():
-    """增量拉取收发日志。Query: after=seq"""
+    """增量拉取收发日志。Query: after=seq → {logs, last_seq}"""
     after = request.args.get("after", 0, type=int)
     with _lock:
         items = [x for x in _logs if x["seq"] > after]
-    return jsonify({"logs": items})
+        last = _seq
+    return jsonify({"logs": items, "last_seq": last})
 
 
 @bp.route("/server_info", methods=["GET"])

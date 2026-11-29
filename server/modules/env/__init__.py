@@ -7,14 +7,12 @@
 """
 from __future__ import annotations
 
-import json
 import random
 import time
-from pathlib import Path
 
-import yaml
 from flask import Blueprint, current_app, jsonify, request
 
+from core.config_layers import load_effective
 from core.logging_config import get_logger
 
 bp = Blueprint("env", __name__, url_prefix="/api/env")
@@ -34,28 +32,22 @@ def _platforms() -> list[str]:
     return runtime.platform_keys()
 
 
+def _effective(rel: str) -> dict:
+    """配置文件的生效内容（仓库默认 + 本机层 var/config/），读不到时为空对象。"""
+    data = load_effective(current_app.config["PROJECT_ROOT"], rel, {})
+    return data if isinstance(data, dict) else {}
+
+
 def _platform_cfg() -> dict:
-    path = Path(current_app.config["PROJECT_ROOT"]) / "config" / "platforms" / "platforms.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    return _effective("platforms/platforms.json")
 
 
 def _accounts_cfg() -> dict:
-    path = Path(current_app.config["PROJECT_ROOT"]) / "config" / "accounts" / "accounts.yaml"
-    try:
-        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
-        return {}
+    return _effective("accounts/accounts.yaml")
 
 
 def _agents_cfg() -> dict:
-    path = Path(current_app.config["PROJECT_ROOT"]) / "config" / "agents" / "agents.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    return _effective("agents/agents.json")
 
 
 def _current_env() -> str:
@@ -65,24 +57,19 @@ def _current_env() -> str:
 
 
 def _allowed_envs() -> list[str]:
-    """可选环境列表 — 来自 config/env.json 的 _可选值，缺省 dev/prod。"""
-    from core.config import ENV_JSON_RELPATH
-    path = Path(current_app.config["PROJECT_ROOT"]) / ENV_JSON_RELPATH
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        values = data.get("_可选值")
-        if isinstance(values, list) and values:
-            return [str(v) for v in values]
-    except (OSError, json.JSONDecodeError):
-        pass
+    """可选环境列表 — 来自 env.json 生效内容的 _可选值，缺省 dev/prod。"""
+    from core.config import ENV_JSON_REL
+    values = _effective(ENV_JSON_REL).get("_可选值")
+    if isinstance(values, list) and values:
+        return [str(v) for v in values]
     return ["dev", "prod"]
 
 
-# ---------------------------------------------------------------- 当前环境读写（config/env.json）
+# ---------------------------------------------------------------- 当前环境读写（env.json，写本机层）
 
 @bp.route("/current", methods=["GET"])
 def get_current_env():
-    """当前环境（config/env.json 的 current，可被环境变量 AT_WEB_ENV 覆盖）。"""
+    """当前环境（env.json 生效内容的 current，可被环境变量 AT_WEB_ENV 覆盖）。"""
     import os
     return jsonify({
         "env": _current_env(),
@@ -93,7 +80,7 @@ def get_current_env():
 
 @bp.route("/current", methods=["PUT"])
 def put_current_env():
-    """切换当前环境 — 写入 config/env.json 的 current 并立即全局生效。
+    """切换当前环境 — 写入 env.json 本机层 var/config/env.json 的 current 并立即全局生效。
 
     Body: {"env": "dev" | "prod"}
     """
@@ -108,7 +95,7 @@ def put_current_env():
     try:
         save_current_env(current_app.config["PROJECT_ROOT"], env)
     except OSError as e:
-        return jsonify({"success": False, "error": f"写入 config/env.json 失败: {e}"}), 500
+        return jsonify({"success": False, "error": f"写入本机配置 var/config/env.json 失败: {e}"}), 500
     runtime.set_env(env)
     logger.info("环境已切换: %s", env)
     return jsonify({"success": True, "env": env})

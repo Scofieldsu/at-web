@@ -127,9 +127,13 @@ def cancel_task(task_id: str):
 
 @bp.route("/remote-list", methods=["GET"])
 def remote_list():
-    """远程任务索引列表（演示版：含历史种子与实时任务）。"""
+    """远程任务索引列表（演示版：含历史种子与实时任务）。
+
+    每条在原索引字段之外附带 machine / case_count / version / source，
+    已结束任务再附报告摘要 summary / duration / tests_count / failed_cases。
+    """
     from server.modules.cases import service as cases_service
-    return jsonify(cases_service.load_remote_tasks())
+    return jsonify([cases_service.remote_entry_view(r) for r in cases_service.load_remote_tasks()])
 
 
 @bp.route("/remote-remove", methods=["POST"])
@@ -148,19 +152,26 @@ def remote_remove():
 
 @bp.route("/submit", methods=["POST"])
 def submit():
-    """提交任务。Body: {target_machine, platform, cases, plan, name, skip_install, keep_alive}"""
+    """提交任务。Body: {target_machine, platform, cases, plan, name, skip_install, keep_alive,
+    marks, mark_expr, source}"""
     data = request.get_json(force=True, silent=True) or {}
     target = data.get("target_machine", "")
     cases = data.get("cases") or []
     if not target or not cases:
         return jsonify({"error": "target_machine 与 cases 为必填"}), 400
 
+    marks = data.get("marks")
     from server.modules.cases import service as cases_service
     result = cases_service.submit_remote_task(
         target, cases,
         platform=data.get("platform", ""),
         plan=data.get("plan") or {},
         name=data.get("name", ""),
+        source=str(data.get("source") or "manual"),
+        marks=[str(m) for m in marks] if isinstance(marks, list) else None,
+        mark_expr=str(data.get("mark_expr") or ""),
+        skip_install=bool(data.get("skip_install")),
+        keep_alive=bool(data.get("keep_alive")),
     )
     return jsonify(result), (200 if result.get("success") else 500)
 
@@ -243,10 +254,13 @@ def task_result(task_id: str):
             f = Path(current_app.config["PROJECT_ROOT"]) / "var" / "results" / "json" / record["result_file"]
             if f.exists():
                 import json as _json
+                from server.modules.cases import service as cases_service
                 try:
-                    return jsonify(_json.loads(f.read_text(encoding="utf-8")))
+                    data = _json.loads(f.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
-                    pass
+                    data = None
+                if isinstance(data, dict):
+                    return jsonify(cases_service.with_phases(data))
         return jsonify({})
     task = get_scheduler().get_task(task_id)
     if task is None:

@@ -9,8 +9,7 @@ date 有两种粒度：精确到月（2026.09）或精确到日（2026.08.26）�
 """
 from __future__ import annotations
 
-import json
-from pathlib import Path
+from core.config_layers import config_root, load_effective, local_root
 
 # 平台标识 → changelog 文件名。新增平台只改这里。
 PLATFORM_FILES = {
@@ -29,10 +28,19 @@ PLATFORM_LABELS = {
 }
 
 
-def _changelog_dir() -> Path:
+def _exists(filename: str) -> bool:
+    """仓库默认或本机层任一有这个 changelog 文件。"""
     from server.runtime import project_root
 
-    return project_root() / "config" / "changelog"
+    rel = f"changelog/{filename}"
+    return (config_root(project_root()) / rel).is_file() or (local_root(project_root()) / rel).is_file()
+
+
+def _load(filename: str):
+    """changelog 的生效内容（仓库默认 + 本机层）；读取或解析失败返回 None。"""
+    from server.runtime import project_root
+
+    return load_effective(project_root(), f"changelog/{filename}", None)
 
 
 def _parse_date(date_str: str) -> tuple[int, int, int]:
@@ -52,18 +60,12 @@ def _parse_date(date_str: str) -> tuple[int, int, int]:
 
 def get_platforms() -> list[dict]:
     """返回有 changelog 文件的平台列表（含中文名与版本数）。"""
-    base = _changelog_dir()
     result = []
     for key, filename in PLATFORM_FILES.items():
-        path = base / filename
-        if not path.exists():
+        if not _exists(filename):
             continue
-        try:
-            with open(path, encoding="utf-8-sig") as f:
-                data = json.load(f)
-            count = len(data) if isinstance(data, dict) else 0
-        except (json.JSONDecodeError, OSError):
-            count = 0
+        data = _load(filename)
+        count = len(data) if isinstance(data, dict) else 0
         result.append({
             "key": key,
             "label": PLATFORM_LABELS.get(key, key),
@@ -88,8 +90,7 @@ def get_changelog(platform: str) -> dict:
             "error": f"未知平台: {platform}（可选 {'/'.join(PLATFORM_FILES)}）",
         }
 
-    path = _changelog_dir() / filename
-    if not path.exists():
+    if not _exists(filename):
         return {
             "platform": platform,
             "label": PLATFORM_LABELS.get(platform, platform),
@@ -97,23 +98,13 @@ def get_changelog(platform: str) -> dict:
             "error": f"changelog 文件不存在: config/changelog/{filename}",
         }
 
-    try:
-        # utf-8-sig：容忍 Windows 编辑器留下的 BOM
-        with open(path, encoding="utf-8-sig") as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
+    data = _load(filename)
+    if data is None:
         return {
             "platform": platform,
             "label": PLATFORM_LABELS.get(platform, platform),
             "entries": [],
-            "error": f"JSON 解析失败（第 {e.lineno} 行）: {e.msg}",
-        }
-    except OSError as e:
-        return {
-            "platform": platform,
-            "label": PLATFORM_LABELS.get(platform, platform),
-            "entries": [],
-            "error": f"读取失败: {e}",
+            "error": f"changelog 读取或 JSON 解析失败: changelog/{filename}（可在「配置文件」页检查）",
         }
 
     if not isinstance(data, dict):

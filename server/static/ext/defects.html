@@ -260,7 +260,7 @@
   <div class="spacer"></div>
   <button class="btn btn-white" onclick="openModal()">＋ 新建</button>
   <button class="icon-btn" title="通知">🔔</button>
-  <span class="avatar" style="background:#6554c0">yu</span>
+  <span class="avatar" style="background:#6554c0">赵</span>
 </header>
 
 <div class="layout">
@@ -276,7 +276,7 @@
     <div class="nav-item"><span class="ic">⚙️</span>设置</div>
     <div class="proj-card">
       <div class="t"><span class="key" style="background:var(--blue-light);color:var(--blue-dark);padding:2px 7px;border-radius:3px">ATW</span>自动化测试工作台</div>
-      <div class="desc">RPA 自动化测试平台的缺陷跟踪演示项目，数据为内置演示数据。</div>
+      <div class="desc">自动化测试平台的缺陷跟踪演示项目，数据为内置演示数据。</div>
     </div>
     <div class="foot">演示环境 · 数据不会保存</div>
   </aside>
@@ -422,7 +422,7 @@ const TYPES = [
   { name: 'Story', glyph: '👤', color: '#6554c0' },
 ];
 const PEOPLE = [
-  { name: '于工',   color: '#6554c0' },
+  { name: '赵工',   color: '#6554c0' },
   { name: '宋工',   color: '#0052cc' },
   { name: '张测试', color: '#087443' },
   { name: '李测试', color: '#99450d' },
@@ -433,25 +433,25 @@ const VERSIONS = ['v2.3.0', 'v2.2.1', 'v2.2.0', 'v2.1.4'];
 
 let seq = 101;
 let issues = [
-  { key: 'ATW-098', type: 'Bug',   summary: '弱网 2G 预设下消息发送超时未重试', status: '进行中', prio: '高', assignee: '于工', reporter: '张测试', version: 'v2.3.0', updated: '今天 14:32', created: '2026-08-28',
+  { key: 'ATW-098', type: 'Bug',   summary: '弱网 2G 预设下消息发送超时未重试', status: '进行中', prio: '高', assignee: '赵工', reporter: '张测试', version: 'v2.3.0', updated: '今天 14:32', created: '2026-08-28',
     desc: '复现步骤：\n1. 弱网工具选择 2G 预设（延迟 500ms / 丢包 10%）\n2. 在消息发送页批量发送 20 条消息\n3. 观察执行结果\n\n实际：第 13 条开始持续超时，未触发自动重试。\n期望：超时应按策略重试 3 次并标记失败原因。',
     comments: [
       { who: '王后端', when: '今天 09:12', text: '后端日志显示 mitmproxy 在弱网下偶发重置连接，先按重试策略兜底。' },
-      { who: '于工',   when: '今天 14:32', text: '已定位：重试计数在弱网断连场景未重置，修复中。' },
+      { who: '赵工',   when: '今天 14:32', text: '已定位：重试计数在弱网断连场景未重置，修复中。' },
     ] },
   { key: 'ATW-097', type: 'Bug',   summary: '用例执行页远程模式提示文案未隐藏', status: '已解决', prio: '中', assignee: '宋工', reporter: '李测试', version: 'v2.3.0', updated: '今天 11:05', created: '2026-08-27',
     desc: '远程模式下用例执行页仍显示本地模式提示文案，容易误导操作。',
     comments: [ { who: '宋工', when: '今天 11:05', text: '已按模式隐藏，待验证。' } ] },
-  { key: 'ATW-096', type: 'Task',  summary: '登录页新增英文渐变标语与工作台配色', status: '已解决', prio: '中', assignee: '于工', reporter: '宋工', version: 'v2.3.0', updated: '昨天 18:40', created: '2026-08-26',
+  { key: 'ATW-096', type: 'Task',  summary: '登录页新增英文渐变标语与工作台配色', status: '已解决', prio: '中', assignee: '赵工', reporter: '宋工', version: 'v2.3.0', updated: '昨天 18:40', created: '2026-08-26',
     desc: '登录页标题由「自动化测试平台」改为「自动化测试工作台」，副标题下方新增一行四平台色渐变英文标语。',
     comments: [ { who: '宋工', when: '昨天 18:40', text: '已验收，效果与设计稿一致。' } ] },
-  { key: 'ATW-095', type: 'Bug',   summary: '千牛订单抓取多版本混淆 id 兜底坐标偏移', status: '已关闭', prio: '最高', assignee: '王后端', reporter: '张测试', version: 'v2.2.1', updated: '昨天 16:20', created: '2026-08-24',
-    desc: '千牛新版本混淆 id 变化导致兜底坐标点击偏移，部分设备（.144/.150 分辨率）抓取失败。',
+  { key: 'ATW-095', type: 'Bug',   summary: '平台B订单抓取多版本混淆 id 兜底坐标偏移', status: '已关闭', prio: '最高', assignee: '王后端', reporter: '张测试', version: 'v2.2.1', updated: '昨天 16:20', created: '2026-08-24',
+    desc: '平台B新版本混淆 id 变化导致兜底坐标点击偏移，部分设备（.144/.150 分辨率）抓取失败。',
     comments: [
       { who: '王后端', when: '08-25 10:02', text: '已做多版本兼容与分辨率缩放兜底。' },
       { who: '张测试', when: '昨天 16:20', text: '回归通过，关闭。' },
     ] },
-  { key: 'ATW-094', type: 'Story', summary: '弱网工具页面布局升级（状态与说明并排）', status: '待验证', prio: '中', assignee: '于工', reporter: '宋工', version: 'v2.3.0', updated: '昨天 10:11', created: '2026-08-23',
+  { key: 'ATW-094', type: 'Story', summary: '弱网工具页面布局升级（状态与说明并排）', status: '待验证', prio: '中', assignee: '赵工', reporter: '宋工', version: 'v2.3.0', updated: '昨天 10:11', created: '2026-08-23',
     desc: '弱网工具页弱网状态与使用说明并排放置在顶部，提示精简为 2×2 网格，安装状态检查置顶。',
     comments: [ { who: '张测试', when: '昨天 10:11', text: '页面已更新，待完整走查后确认。' } ] },
   { key: 'ATW-093', type: 'Bug',   summary: 'mock-server 心跳丢失后连接未自动恢复', status: '进行中', prio: '最高', assignee: '王后端', reporter: '李测试', version: 'v2.3.0', updated: '今天 09:48', created: '2026-08-21',
@@ -462,13 +462,13 @@ let issues = [
   { key: 'ATW-091', type: 'Bug',   summary: '代理规则页 PAC 文件编辑后未即时生效', status: '已解决', prio: '高', assignee: '宋工', reporter: '张测试', version: 'v2.2.1', updated: '2026-08-19', created: '2026-08-18',
     desc: '编辑 proxy.pac 保存后需重启代理才生效，应在保存后热加载。',
     comments: [ { who: '宋工', when: '2026-08-19 15:30', text: '已加热加载，待验证。' } ] },
-  { key: 'ATW-090', type: 'Bug',   summary: '定时任务跨天去重误杀同日多任务', status: '待处理', prio: '高', assignee: '于工', reporter: '李测试', version: 'v2.2.1', updated: '2026-08-17', created: '2026-08-17',
+  { key: 'ATW-090', type: 'Bug',   summary: '定时任务跨天去重误杀同日多任务', status: '待处理', prio: '高', assignee: '赵工', reporter: '李测试', version: 'v2.2.1', updated: '2026-08-17', created: '2026-08-17',
     desc: '同日同用例的两个不同定时任务被去重逻辑合并，第二个未触发。', comments: [] },
   { key: 'ATW-089', type: 'Story', summary: '分布式执行机集群状态看板', status: '已关闭', prio: '中', assignee: '王后端', reporter: '宋工', version: 'v2.2.0', updated: '2026-08-12', created: '2026-08-05',
     desc: '机器管理页新增服务状态点（mitmproxy / 弱网 / MinIO / Python 进程数）。',
     comments: [ { who: '宋工', when: '2026-08-12 09:00', text: '验收通过。' } ] },
-  { key: 'ATW-088', type: 'Task',  summary: '弱网演示环境接入 MinIO 版本桶', status: '已关闭', prio: '低', assignee: '于工', reporter: '宋工', version: 'v2.2.0', updated: '2026-08-10', created: '2026-08-08',
-    desc: '测试版本安装页的版本下拉选项改为从 MinIO 对应 bucket 动态获取。', comments: [] },
+  { key: 'ATW-088', type: 'Task',  summary: '弱网演示环境接入版本仓库', status: '已关闭', prio: '低', assignee: '赵工', reporter: '宋工', version: 'v2.2.0', updated: '2026-08-10', created: '2026-08-08',
+    desc: '测试版本安装页的版本下拉选项改为从版本仓库对应目录动态获取。', comments: [] },
   { key: 'ATW-087', type: 'Bug',   summary: '消息抓取页长列表滚动卡顿', status: '待处理', prio: '低', assignee: '未指派', reporter: '张测试', version: 'v2.1.4', updated: '2026-08-06', created: '2026-08-06',
     desc: '消息记录超过 2000 条后滚动掉帧，考虑虚拟滚动。', comments: [] },
 ];
@@ -603,7 +603,7 @@ function addComment() {
   const i = issues.find((x) => x.key === curKey);
   const v = $('drCommentInput').value.trim();
   if (!i || !v) return;
-  i.comments.push({ who: 'yu', when: '刚刚', text: v });
+  i.comments.push({ who: '赵工', when: '刚刚', text: v });
   i.updated = '刚刚';
   openDrawer(i.key);
   renderTable();
@@ -620,7 +620,7 @@ function createIssue() {
   const key = `ATW-${seq}`;
   issues.unshift({
     key, type: $('mType').value, summary, status: '待处理', prio: $('mPriority').value,
-    assignee: $('mAssignee').value, reporter: 'yu', version: $('mVersion').value.trim() || '未分配',
+    assignee: $('mAssignee').value, reporter: '赵工', version: $('mVersion').value.trim() || '未分配',
     updated: '刚刚', created: '2026-09-07',
     desc: $('mDesc').value.trim() || '（无描述）', comments: [],
   });

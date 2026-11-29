@@ -4,7 +4,9 @@
 """
 from __future__ import annotations
 
+import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
@@ -181,9 +183,38 @@ def _results_dir() -> Path:
     return Path(current_app.config["PROJECT_ROOT"]) / "var" / "results"
 
 
+_FILE_TS = re.compile(r"(\d{8}_\d{6})\.json$")
+
+
+def _file_ts(f: Path) -> float:
+    """结果文件名里的执行时间（batch_<平台>_<YYYYmmdd_HHMMSS>.json），解析不了用修改时间。"""
+    m = _FILE_TS.search(f.name)
+    if m:
+        try:
+            return datetime.strptime(m.group(1), "%Y%m%d_%H%M%S").timestamp()
+        except ValueError:
+            pass
+    return f.stat().st_mtime
+
+
+def _report_times(f: Path, report: dict) -> tuple[float, float]:
+    """(开始, 结束) 时间戳：开始取报告 created，结束取 开始+耗时 且不晚于文件写入时间。"""
+    mtime = f.stat().st_mtime
+    duration = report.get("duration") or 0
+    duration = float(duration) if isinstance(duration, (int, float)) else 0.0
+    try:
+        started = datetime.strptime(str(report.get("created", "")), "%Y-%m-%d %H:%M:%S").timestamp()
+    except ValueError:
+        return mtime - duration, mtime
+    return started, min(mtime, started + duration)
+
+
 @bp.route("/history", methods=["GET"])
 def history():
-    """历史执行结果摘要列表。Query: case_name, limit(默认20), offset"""
+    """历史执行结果摘要列表（按执行时间倒序）。Query: case_name, limit(默认20), offset
+
+    created 为结束时间、started 为开始时间（秒级时间戳）。
+    """
     case_name = request.args.get("case_name")
     limit = request.args.get("limit", 20, type=int)
     offset = request.args.get("offset", 0, type=int)
@@ -191,7 +222,7 @@ def history():
     json_dir = _results_dir() / "json"
     results = []
     pattern = f"*{case_name}*.json" if case_name else "*.json"
-    files = sorted(json_dir.glob(pattern), key=lambda f: f.stat().st_mtime, reverse=True) \
+    files = sorted(json_dir.glob(pattern), key=_file_ts, reverse=True) \
         if json_dir.exists() else []
     total = len(files)
     for f in files[offset:offset + limit]:
@@ -200,7 +231,10 @@ def history():
             report = _json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        if not isinstance(report, dict):
+            continue
         log_file = _results_dir() / "logs" / f.with_suffix(".log").name
+        started, ended = _report_times(f, report)
         results.append({
             "file": f.name,
             "case_name": report.get("task_name", f.stem),
@@ -208,11 +242,15 @@ def history():
             "task_id": report.get("task_id", ""),
             "created_label": report.get("created", ""),
             "platform": report.get("platform", ""),
+            "version": report.get("version", ""),
             "log_file": log_file.name if log_file.exists() else None,
-            "created": f.stat().st_mtime,
+            "started": started,
+            "created": ended,
             "summary": report.get("summary", {}),
             "duration": report.get("duration", 0),
             "tests_count": len(report.get("tests", [])),
+            "failed_cases": [t.get("nodeid", "") for t in report.get("tests") or []
+                             if isinstance(t, dict) and t.get("outcome") in ("failed", "error")][:20],
         })
     resp = jsonify(results)
     resp.headers["X-Total-Count"] = str(total)
@@ -227,9 +265,10 @@ def history_detail(filename: str):
     if not f.exists():
         return jsonify({"error": "结果文件不存在"}), 404
     try:
-        return jsonify(_json.loads(f.read_text(encoding="utf-8")))
+        data = _json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return jsonify({"error": "结果文件损坏"}), 500
+    return jsonify(cases_service.with_phases(data) if isinstance(data, dict) else data)
 
 
 @bp.route("/log/<filename>", methods=["GET"])

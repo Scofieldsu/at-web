@@ -2,6 +2,7 @@
 
 与源平台保持一致的加载约定：
     config/main/config.yaml 为唯一主配置，环境变量可按前缀覆盖。
+    所有配置文件都读「仓库默认 + 本机层 var/config/」合并后的生效内容（见 core.config_layers）。
 """
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ from pathlib import Path
 from typing import Any, Type, TypeVar
 
 import yaml
+
+from core.config_layers import load_effective, update_effective
 
 T = TypeVar("T", bound="BaseConfig")
 
@@ -188,11 +191,9 @@ class AppConfig(BaseConfig):
         else:
             project_root = Path(project_root)
 
-        config_file = project_root / "config" / "main" / "config.yaml"
-        config_data = {}
-        if config_file.exists():
-            with open(config_file, "r", encoding="utf-8") as f:
-                config_data = yaml.safe_load(f) or {}
+        config_data = load_effective(project_root, "main/config.yaml", {})
+        if not isinstance(config_data, dict):
+            config_data = {}
 
         app_config = cls()
         if "log" in config_data:
@@ -221,7 +222,7 @@ class AppConfig(BaseConfig):
         return app_config
 
 
-ENV_JSON_RELPATH = Path("config") / "env.json"
+ENV_JSON_REL = "env.json"
 
 
 def resolve_current_env(project_root: str | Path, fallback: str = "dev") -> str:
@@ -229,61 +230,39 @@ def resolve_current_env(project_root: str | Path, fallback: str = "dev") -> str:
 
     优先级：
       1. 环境变量 AT_WEB_ENV
-      2. config/env.json 的 current 字段
+      2. env.json 生效内容的 current 字段
       3. fallback（config.yaml 的 current_env）
       4. dev
     """
-    import json
-    import os
-
     env_var = os.getenv("AT_WEB_ENV")
     if env_var:
         return env_var
 
-    env_file = Path(project_root) / ENV_JSON_RELPATH
-    try:
-        if env_file.exists():
-            data = json.loads(env_file.read_text(encoding="utf-8"))
-            current = data.get("current")
-            if isinstance(current, str) and current.strip():
-                return current.strip()
-    except (OSError, json.JSONDecodeError):
-        pass
+    data = load_effective(project_root, ENV_JSON_REL, {})
+    current = data.get("current") if isinstance(data, dict) else None
+    if isinstance(current, str) and current.strip():
+        return current.strip()
     return fallback or "dev"
 
 
 def save_current_env(project_root: str | Path, env: str) -> None:
-    """把当前环境写回 config/env.json 的 current 字段（保留注释键，缩进保持不变）。"""
-    import json
+    """把当前环境写进 env.json 的本机层 var/config/env.json（仓库里的 config/env.json 不动）。"""
+    def _set(data: Any) -> dict:
+        data = data if isinstance(data, dict) else {}
+        data["current"] = env
+        return data
 
-    env_file = Path(project_root) / ENV_JSON_RELPATH
-    data: dict[str, Any] = {}
-    if env_file.exists():
-        try:
-            data = json.loads(env_file.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                data = {}
-        except (OSError, json.JSONDecodeError):
-            data = {}
-    data["current"] = env
-    env_file.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    update_effective(project_root, ENV_JSON_REL, _set)
 
 
 def load_platforms(config_root: Path) -> list[dict]:
-    """读取 config/platforms/platforms.json，返回平台定义列表。
+    """读取 platforms/platforms.json 的生效内容，返回平台定义列表。
 
     平台概念完全配置驱动：新增/删除平台只改这个 JSON，无需动代码。
+    config_root 是项目下的 config/ 目录，本机层按同级的 var/config/ 找。
     """
-    import json
-
-    path = config_root / "platforms" / "platforms.json"
-    if not path.exists():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    data = load_effective(Path(config_root).parent, "platforms/platforms.json", {})
+    if not isinstance(data, dict):
         return []
     platforms = []
     for key, cfg in data.items():

@@ -109,7 +109,7 @@ def main() -> int:
     # ---- 远程任务（DemoEngine 真实执行）----
     r = c.post("/api/tasks/submit", json={
         "target_machine": "10.0.0.12", "platform": "platform_a",
-        "cases": ["cases/platform_a/test_install_rpa_smoke.py"]})
+        "cases": ["cases/platform_a/test_install_client_smoke.py"]})
     j = r.get_json()
     check("tasks/submit 提交", r.status_code == 200 and j.get("success"), str(j))
     tid = j["task_id"]
@@ -149,7 +149,7 @@ def main() -> int:
 
     # ---- 本地批量执行 ----
     r = c.post("/api/cases/execute-batch", json={
-        "targets": ["cases/platform_c/test_install_rpa_smoke.py"]})
+        "targets": ["cases/platform_c/test_install_client_smoke.py"]})
     bid = r.get_json().get("task_id")
     check("cases/execute-batch", r.status_code == 202 and bool(bid))
     for _ in range(60):
@@ -291,7 +291,7 @@ def main() -> int:
     r = c.post("/api/schedules", json={
         "name": "冒烟临时任务", "spec": {"type": "daily", "time": "23:59"},
         "target_machine": "10.0.0.11", "platform": "platform_a",
-        "cases": ["cases/platform_a/test_install_rpa_smoke.py"]})
+        "cases": ["cases/platform_a/test_install_client_smoke.py"]})
     sch_id = r.get_json()["id"]
     check("schedules 创建", r.status_code == 201 and bool(sch_id))
     r = c.get("/api/schedules")

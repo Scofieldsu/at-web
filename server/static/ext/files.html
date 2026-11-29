@@ -212,7 +212,7 @@
   <button class="btn btn-ghost" onclick="toast('演示环境：上传功能不可用')">⬆ 上传</button>
   <button class="btn btn-primary" onclick="newFolder()">＋ 新建文件夹</button>
   <button class="icon-btn" title="通知">🔔</button>
-  <span class="avatar">yu</span>
+  <span class="avatar">赵</span>
 </header>
 
 <div class="layout">
@@ -335,21 +335,21 @@ function dir(name, owner, time, children) {
   return { id: nid(), kind: 'dir', name, size: null, owner, time, share: false, fav: false, children };
 }
 
-const ROOT = dir('我的文件', 'yu', '2026-09-07 09:00', [
-  dir('用例产物', '于工', '2026-09-06 22:10', [
-    dir('2026-09-06', '于工', '2026-09-06 22:10', [
-      file('run_jd_msg_2g.json', 2.4e6, '于工', '2026-09-06 21:40', false),
-      file('run_qianniu_order.json', 1.8e6, '于工', '2026-09-06 20:15', false),
+const ROOT = dir('我的文件', 'demo', '2026-09-07 09:00', [
+  dir('用例产物', '赵工', '2026-09-06 22:10', [
+    dir('2026-09-06', '赵工', '2026-09-06 22:10', [
+      file('run_platform_a_msg_2g.json', 2.4e6, '赵工', '2026-09-06 21:40', false),
+      file('run_platform_b_order.json', 1.8e6, '赵工', '2026-09-06 20:15', false),
       file('report_summary.pdf', 480e3, '张测试', '2026-09-06 22:10', true),
     ]),
-    dir('2026-09-05', '于工', '2026-09-05 23:40', [
-      file('run_dy_lite_send.json', 3.1e6, '于工', '2026-09-05 23:02', false),
-      file('run_pdd_regress.json', 5.6e6, '李测试', '2026-09-05 23:40', false),
+    dir('2026-09-05', '赵工', '2026-09-05 23:40', [
+      file('run_platform_d_send.json', 3.1e6, '赵工', '2026-09-05 23:02', false),
+      file('run_platform_c_regress.json', 5.6e6, '李测试', '2026-09-05 23:40', false),
     ]),
   ]),
   dir('测试截图', '张测试', '2026-09-06 18:30', [
     file('weaknet_2g_latency.png', 640e3, '张测试', '2026-09-06 18:30', true),
-    file('login_workbench_new.png', 920e3, '于工', '2026-09-05 15:22', true, true),
+    file('login_workbench_new.png', 920e3, '赵工', '2026-09-05 15:22', true, true),
     file('mock_ws_connections.png', 512e3, '李测试', '2026-09-04 11:08', false),
     file('dist_machines_panel.png', 455e3, '宋工', '2026-09-03 09:47', false),
   ]),
@@ -358,10 +358,10 @@ const ROOT = dir('我的文件', 'yu', '2026-09-07 09:00', [
     file('atweb_2026-09-03.zip', 11.2e6, '宋工', '2026-09-04 02:00', false),
     file('crash_cycle_20260813.zip', 6.4e6, '王后端', '2026-08-13 18:30', false),
   ]),
-  dir('测试安装包', '于工', '2026-09-02 16:20', [
-    file('qianniu_v9.32.00.exe', 268e6, '于工', '2026-09-02 16:20', true),
-    file('jingdong_pc_v11.5.477.exe', 312e6, '于工', '2026-09-01 10:12', true),
-    file('douyin_lite_v9.1.8.apk', 88e6, '李测试', '2026-08-30 14:44', false),
+  dir('测试安装包', '赵工', '2026-09-02 16:20', [
+    file('client_b_v9.32.00.exe', 268e6, '赵工', '2026-09-02 16:20', true),
+    file('client_a_v11.5.477.exe', 312e6, '赵工', '2026-09-01 10:12', true),
+    file('client_d_v9.1.8.apk', 88e6, '李测试', '2026-08-30 14:44', false),
   ]),
   file('weaknet_demo_2g.pcap', 4.2e6, '张测试', '2026-09-06 17:55', true, true),
   file('test_report_week_36.pdf', 1.3e6, '张测试', '2026-09-04 19:20', true),
@@ -413,7 +413,7 @@ function shareTag(node) {
     : '<span class="share-tag tag-priv">私有</span>';
 }
 function ownerAv(name) {
-  const colors = { 'yu': '#0090ff', '于工': '#6554c0', '宋工': '#0052cc', '张测试': '#087443', '李测试': '#99450d', '王后端': '#bf2746' };
+  const colors = { 'demo': '#0090ff', '赵工': '#6554c0', '宋工': '#0052cc', '张测试': '#087443', '李测试': '#99450d', '王后端': '#bf2746' };
   const c = colors[name] || '#8a919c';
   return `<span class="avatar" style="width:22px;height:22px;font-size:10px;background:${c}">${name.slice(0, 2)}</span> ${name}`;
 }
@@ -568,7 +568,7 @@ function rowClick(e, id) {
 function newFolder() {
   const name = prompt('新建文件夹名称：', '新文件夹');
   if (!name) return;
-  cur().children.unshift(dir(name, 'yu', '2026-09-07 12:00', []));
+  cur().children.unshift(dir(name, 'demo', '2026-09-07 12:00', []));
   render();
   toast(`已创建文件夹「${name}」（演示）`, true);
 }

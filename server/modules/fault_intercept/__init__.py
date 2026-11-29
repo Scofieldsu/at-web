@@ -167,10 +167,12 @@ def status():
         running = _state["running"]
         control = dict(_state["control"]) if _state["control"] else None
         bypass_active = running and control is not None and control["mode"] != "off"
+        started_at = _state["started_at"]
         return jsonify({
             "running": running,
             "control": control,
             "pid": _state["pid"] if running else None,
+            "elapsed_seconds": int(time.time() - started_at) if running and started_at else None,
             "target": {
                 "install_path": "C:/apps/client-a",
                 "version": "9.8.6.214",

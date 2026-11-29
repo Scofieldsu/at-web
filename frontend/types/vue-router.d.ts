@@ -45,5 +45,14 @@ declare module 'vue-router' {
     ignoreRoute?: boolean;
     // Hide path for children
     hidePathForChildren?: boolean;
+    // Theme hue name of a top-level menu (--hue-*)
+    color?: string;
+    // Routes sharing a hub reuse one page instance; tab is the hub tab this route opens
+    hub?: string;
+    tab?: string;
+    // Group title inside a dropdown menu
+    group?: string;
+    // Render a divider before this top-level menu item
+    menuDivider?: boolean;
   }
 }

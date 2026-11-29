@@ -6,43 +6,9 @@
  */
 
 /* ========================================
-   1. CSS 变量定义（Linear 配色 + 尺寸）
+   1. 尺寸变量（颜色变量 --vben-* 由 design/themes 按主题提供）
    ======================================== */
 :root {
-  /* ── 颜色系统 ── */
-  --vben-primary: #6366f1;           /* Linear Indigo 500 */
-  --vben-primary-hover: #4f46e5;     /* Indigo 600 */
-  --vben-primary-active: #4338ca;    /* Indigo 700 */
-  --vben-primary-bg: rgba(99, 102, 241, 0.08);  /* 半透明背景 */
-
-  --vben-success: #30a46c;           /* Radix Green 9 */
-  --vben-warning: #f76b15;           /* Radix Orange 9 */
-  --vben-error: #e5484d;             /* Radix Red 9 */
-  --vben-info: #0090ff;              /* Radix Blue 9 */
-
-  /* 文字颜色 */
-  --vben-text-primary: #1c2024;      /* 主文字（深灰黑） */
-  --vben-text-secondary: #60646c;    /* 次要文字（中灰） */
-  --vben-text-tertiary: #9ca3af;     /* 辅助文字（浅灰） */
-  --vben-text-disabled: #d4d4d8;     /* 禁用文字 */
-
-  /* 背景颜色 */
-  --vben-bg-base: #ffffff;           /* 基础背景 */
-  --vben-bg-elevated: #fafafa;       /* 抬升背景（卡片头部、表头） */
-  --vben-bg-hover: rgba(0, 0, 0, 0.02);  /* hover 背景 */
-  --vben-bg-active: rgba(99, 102, 241, 0.12);  /* 激活背景 */
-
-  /* 边框颜色 */
-  --vben-border: #e5e5e5;            /* 默认边框 */
-  --vben-border-light: #f0f0f0;      /* 浅边框 */
-  --vben-border-dark: #d4d4d8;       /* 深边框 */
-
-  /* 旧变量兼容（页面里用的那些） */
-  --accent: var(--vben-primary);
-  --text-muted: var(--vben-text-secondary);
-  --border-color: var(--vben-border);
-  --error-color: var(--vben-error);
-
   /* ── 尺寸系统 ── */
   --vben-font-size-base: 13px;       /* 基础字号 */
   --vben-font-size-sm: 12px;         /* 小字号 */
@@ -61,39 +27,6 @@
   --vben-control-height: 32px;       /* 控件高度 */
   --vben-control-height-sm: 26px;    /* 小控件 */
   --vben-control-height-lg: 38px;    /* 大控件 */
-}
-
-/* ========================================
-   1.5. 深色主题 CSS 变量
-   ======================================== */
-html[data-theme='dark'] {
-  /* 颜色系统 - 深色适配 */
-  --vben-primary: #6d70f6;           /* 深色下主色稍微亮一点 */
-  --vben-primary-hover: #7c7ffa;     /* 深色 hover */
-  --vben-primary-active: #5b5ef0;    /* 深色 active */
-  --vben-primary-bg: rgba(109, 112, 246, 0.15);
-
-  --vben-success: #3bb97e;           /* 深色下成功色更亮 */
-  --vben-warning: #ff8c3a;           /* 深色下警告色更亮 */
-  --vben-error: #f26a6f;             /* 深色下错误色更亮 */
-  --vben-info: #1fa3ff;              /* 深色下信息色更亮 */
-
-  /* 文字颜色 - 深色适配 */
-  --vben-text-primary: #e5e7eb;      /* 深色主文字 */
-  --vben-text-secondary: #9ca3af;    /* 深色次要文字 */
-  --vben-text-tertiary: #6b7280;     /* 深色辅助文字 */
-  --vben-text-disabled: #4b5563;     /* 深色禁用文字 */
-
-  /* 背景颜色 - 深色适配 */
-  --vben-bg-base: #1e2028;           /* 深色基础背景 */
-  --vben-bg-elevated: #262a34;       /* 深色抬升背景 */
-  --vben-bg-hover: rgba(255, 255, 255, 0.05);  /* 深色 hover */
-  --vben-bg-active: rgba(109, 112, 246, 0.2);  /* 深色激活背景 */
-
-  /* 边框颜色 - 深色适配 */
-  --vben-border: #2a2d38;            /* 深色默认边框 */
-  --vben-border-light: #202329;      /* 深色浅边框 */
-  --vben-border-dark: #333745;       /* 深色深边框 */
 }
 
 /* ========================================
@@ -142,6 +75,12 @@ html[data-theme='dark'] {
 .ant-table-small .ant-table-thead > tr > th,
 .ant-table-small .ant-table-tbody > tr > td {
   padding: 6px 10px !important;
+}
+
+/* 测量行是 antd 算列宽用的隐形行，吃到上面的内边距和边框会在表头下多出一道空白 */
+.ant-table .ant-table-tbody > tr.ant-table-measure-row > td {
+  padding: 0 !important;
+  border: 0 !important;
 }
 
 /* ── Card 卡片 ── */
@@ -253,7 +192,7 @@ html[data-theme='dark'] {
 .ant-input-number-focused,
 .ant-picker-focused {
   border-color: var(--vben-primary) !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1) !important;
+  box-shadow: 0 0 0 2px var(--focus-ring) !important;
 }
 
 /* 小尺寸输入框 */
@@ -272,6 +211,8 @@ html[data-theme='dark'] {
   height: 100% !important;
   line-height: normal !important;
   vertical-align: middle;
+  /* 定宽 + prefix/allowClear 时，input 固有宽度（size=20）会撑出外层盖住相邻元素 */
+  min-width: 0;
 }
 
 /* Textarea */
@@ -307,13 +248,13 @@ textarea.ant-input {
 
 .ant-select-focused .ant-select-selector {
   border-color: var(--vben-primary) !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1) !important;
+  box-shadow: 0 0 0 2px var(--focus-ring) !important;
 }
 
 /* 下拉选项 */
 .ant-select-dropdown {
   border-radius: var(--vben-radius-lg) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: var(--shadow-popup) !important;
 }
 
 .ant-select-item {
@@ -341,12 +282,13 @@ textarea.ant-input {
 
 .ant-form-item-label > label {
   font-size: 13px !important;
-  color: var(--vben-text-secondary) !important;
+  color: var(--vben-text-primary) !important;
+  font-weight: 700 !important;
   height: 28px !important;
 }
 
 .ant-form-item-label > label.ant-form-item-required::before {
-  color: var(--vben-error) !important;
+  color: var(--hue-red-text) !important;
 }
 
 /* 垂直布局表单 label 下边距 */
@@ -378,35 +320,35 @@ textarea.ant-input {
 /* 主色标签 */
 .ant-tag-blue,
 .ant-tag-primary {
-  background: rgba(99, 102, 241, 0.12) !important;
+  background: rgba(var(--accent-rgb), 0.12) !important;
   color: var(--vben-primary) !important;
 }
 
 /* 成功标签 */
 .ant-tag-green,
 .ant-tag-success {
-  background: rgba(48, 164, 108, 0.12) !important;
-  color: var(--vben-success) !important;
+  background: rgba(var(--hue-green-rgb), 0.12) !important;
+  color: var(--hue-green-text) !important;
 }
 
 /* 警告标签 */
 .ant-tag-orange,
 .ant-tag-warning {
-  background: rgba(247, 107, 21, 0.12) !important;
-  color: var(--vben-warning) !important;
+  background: rgba(var(--hue-orange-rgb), 0.12) !important;
+  color: var(--hue-orange-text) !important;
 }
 
 /* 错误标签 */
 .ant-tag-red,
 .ant-tag-error {
-  background: rgba(229, 72, 77, 0.12) !important;
-  color: var(--vben-error) !important;
+  background: rgba(var(--hue-red-rgb), 0.12) !important;
+  color: var(--hue-red-text) !important;
 }
 
 /* 紫色标签 - 用于外部系统等特殊标记 */
 .ant-tag-purple {
-  background: rgba(124, 58, 237, 0.12) !important;
-  color: #7c3aed !important;
+  background: rgba(var(--hue-violet-rgb), 0.12) !important;
+  color: var(--hue-violet-text) !important;
 }
 
 /* ── Checkbox / Radio ── */
@@ -478,8 +420,8 @@ textarea.ant-input {
 /* ── Descriptions 描述列表 ── */
 .ant-descriptions-item-label {
   font-size: 13px !important;
-  color: var(--vben-text-secondary) !important;
-  font-weight: 500 !important;
+  color: var(--vben-text-primary) !important;
+  font-weight: 700 !important;
 }
 
 .ant-descriptions-item-content {
@@ -510,9 +452,9 @@ textarea.ant-input {
 }
 
 .filter-label {
-  color: var(--vben-text-secondary) !important;
+  color: var(--vben-text-primary) !important;
   font-size: 13px !important;
-  font-weight: 600 !important;
+  font-weight: 700 !important;
   line-height: 32px !important;         /* 和控件高度对齐 */
 }
 
@@ -538,8 +480,8 @@ textarea.ant-input {
 
 .toolbar .label {
   font-size: 13px !important;
-  font-weight: 600 !important;
-  color: var(--vben-text-secondary) !important;
+  font-weight: 700 !important;
+  color: var(--vben-text-primary) !important;
 }
 
 .toolbar .hint {
@@ -563,19 +505,19 @@ textarea.ant-input {
 
 /* ── 状态颜色统一 ── */
 .text-success {
-  color: var(--vben-success) !important;
+  color: var(--hue-green-text) !important;
 }
 
 .text-warning {
-  color: var(--vben-warning) !important;
+  color: var(--hue-orange-text) !important;
 }
 
 .text-error {
-  color: var(--vben-error) !important;
+  color: var(--hue-red-text) !important;
 }
 
 .text-info {
-  color: var(--vben-info) !important;
+  color: var(--hue-blue-text) !important;
 }
 
 .text-muted {
@@ -601,39 +543,40 @@ textarea.ant-input {
   margin-right: 4px;
 }
 .status-badge.passed {
-  background: rgba(48, 164, 108, 0.12);
-  color: var(--vben-success);
-  border: 1px solid rgba(48, 164, 108, 0.35);
+  background: rgba(var(--hue-green-rgb), 0.12);
+  color: var(--hue-green-text);
+  border: 1px solid rgba(var(--hue-green-rgb), 0.35);
 }
 .status-badge.passed::before {
   content: "✓";
 }
 .status-badge.failed {
-  background: rgba(248, 113, 113, 0.12);
-  color: var(--vben-error);
-  border: 1px solid rgba(248, 113, 113, 0.25);
+  background: rgba(var(--hue-red-rgb), 0.12);
+  color: var(--hue-red-text);
+  border: 1px solid rgba(var(--hue-red-rgb), 0.25);
 }
 .status-badge.failed::before {
   content: "✗";
 }
 .status-badge.error {
-  background: rgba(229, 72, 77, 0.14);
-  color: var(--vben-error);
-  border: 1px solid rgba(229, 72, 77, 0.3);
+  background: rgba(var(--hue-red-rgb), 0.14);
+  color: var(--hue-red-text);
+  border: 1px solid rgba(var(--hue-red-rgb), 0.3);
 }
 .status-badge.error::before {
   content: "⚠";
 }
 .status-badge.skipped {
-  background: rgba(247, 107, 21, 0.12);
-  color: var(--vben-warning);
-  border: 1px solid rgba(247, 107, 21, 0.25);
+  background: rgba(var(--hue-orange-rgb), 0.12);
+  color: var(--hue-orange-text);
+  border: 1px solid rgba(var(--hue-orange-rgb), 0.25);
 }
 .status-badge.skipped::before {
   content: "–";
 }
 
-/* ── 区块标题（图标 + 浅色系彩色块，全系统统一）── */
+/* ── 区块标题：中性文字，tint-* 只给图标上色。
+ * 加 sec-status 的标题在表达状态（运行中 / 有失败），这时才用彩色块 ── */
 .sec-title {
   display: inline-flex;
   align-items: center;
@@ -641,48 +584,82 @@ textarea.ant-input {
   font-weight: 600;
   font-size: var(--vben-font-size-base);
   line-height: 1;
+  padding: 5px 0;
+  color: var(--text-primary);
+}
+.sec-title.sec-status {
   padding: 5px 10px;
   border-radius: 6px;
 }
-.tint-indigo { background: rgba(99, 102, 241, 0.12); color: var(--vben-primary); }
-.tint-green  { background: rgba(48, 164, 108, 0.12); color: var(--vben-success); }
-.tint-blue   { background: rgba(0, 144, 255, 0.12); color: var(--vben-info); }
-.tint-orange { background: rgba(247, 107, 21, 0.12); color: var(--vben-warning); }
-.tint-red    { background: rgba(229, 72, 77, 0.12); color: var(--vben-error); }
-.tint-purple { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
-.tint-cyan   { background: rgba(6, 182, 212, 0.12); color: #06b6d4; }
+.sec-title:not(.sec-status)[class*='tint-'] {
+  background: none;
+  color: var(--text-primary);
+}
+.sec-title.tint-indigo:not(.sec-status) .anticon { color: var(--hue-indigo-text); }
+.sec-title.tint-green:not(.sec-status) .anticon { color: var(--hue-green-text); }
+.sec-title.tint-blue:not(.sec-status) .anticon { color: var(--hue-blue-text); }
+.sec-title.tint-orange:not(.sec-status) .anticon { color: var(--hue-orange-text); }
+.sec-title.tint-red:not(.sec-status) .anticon { color: var(--hue-red-text); }
+.sec-title.tint-purple:not(.sec-status) .anticon { color: var(--hue-violet-text); }
+.sec-title.tint-cyan:not(.sec-status) .anticon { color: var(--hue-cyan-text); }
+html[data-app-theme='ink'] .sec-title:not(.sec-status) .anticon { color: var(--text-secondary); }
+.tint-indigo { background: rgba(var(--hue-indigo-rgb), 0.12); color: var(--hue-indigo-text); }
+.tint-green  { background: rgba(var(--hue-green-rgb), 0.12); color: var(--hue-green-text); }
+.tint-blue   { background: rgba(var(--hue-blue-rgb), 0.12); color: var(--hue-blue-text); }
+.tint-orange { background: rgba(var(--hue-orange-rgb), 0.12); color: var(--hue-orange-text); }
+.tint-red    { background: rgba(var(--hue-red-rgb), 0.12); color: var(--hue-red-text); }
+.tint-purple { background: rgba(var(--hue-violet-rgb), 0.12); color: var(--hue-violet-text); }
+.tint-cyan   { background: rgba(var(--hue-cyan-rgb), 0.12); color: var(--hue-cyan-text); }
+
+/* ── 平台标识：颜色只落在小圆点和字标（A/B/C/D）上，标签与卡片保持中性，
+ * 免得和通过 / 失败 / 警告的状态色混在一起 ── */
+/* 页面里常按平台 key 直接拼类名（`pf-${platform}`），所以 key 形式也挂上 */
+.pf-a, .pf-platform_a { --pf-rgb: var(--hue-red-rgb); }
+.pf-b, .pf-platform_b { --pf-rgb: var(--hue-blue-rgb); }
+.pf-c, .pf-platform_c { --pf-rgb: var(--hue-orange-rgb); }
+.pf-d, .pf-platform_d { --pf-rgb: var(--hue-green-rgb); }
+.pf-dot::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: rgb(var(--pf-rgb, var(--hue-slate-rgb)));
+}
 
 /* ── 提示区块统一配色：浅底 + 感叹号同色（对齐消息注入页目标连接提示）── */
 .ant-alert {
   border-radius: var(--vben-radius-lg);
 }
 .ant-alert-info {
-  background: rgba(0, 144, 255, 0.06) !important;
-  border: 1px solid rgba(0, 144, 255, 0.25) !important;
+  background: rgba(var(--hue-blue-rgb), 0.06) !important;
+  border: 1px solid rgba(var(--hue-blue-rgb), 0.25) !important;
 }
 .ant-alert-info .ant-alert-icon {
-  color: var(--vben-info) !important;
+  color: var(--hue-blue-text) !important;
 }
 .ant-alert-success {
-  background: rgba(48, 164, 108, 0.06) !important;
-  border: 1px solid rgba(48, 164, 108, 0.25) !important;
+  background: rgba(var(--hue-green-rgb), 0.06) !important;
+  border: 1px solid rgba(var(--hue-green-rgb), 0.25) !important;
 }
 .ant-alert-success .ant-alert-icon {
-  color: var(--vben-success) !important;
+  color: var(--hue-green-text) !important;
 }
 .ant-alert-warning {
-  background: rgba(247, 107, 21, 0.06) !important;
-  border: 1px solid rgba(247, 107, 21, 0.25) !important;
+  background: rgba(var(--hue-orange-rgb), 0.06) !important;
+  border: 1px solid rgba(var(--hue-orange-rgb), 0.25) !important;
 }
 .ant-alert-warning .ant-alert-icon {
-  color: var(--vben-warning) !important;
+  color: var(--hue-orange-text) !important;
 }
 .ant-alert-error {
-  background: rgba(229, 72, 77, 0.06) !important;
-  border: 1px solid rgba(229, 72, 77, 0.25) !important;
+  background: rgba(var(--hue-red-rgb), 0.06) !important;
+  border: 1px solid rgba(var(--hue-red-rgb), 0.25) !important;
 }
 .ant-alert-error .ant-alert-icon {
-  color: var(--vben-error) !important;
+  color: var(--hue-red-text) !important;
 }
 
 /* ── Mark 描述 ── */
@@ -703,7 +680,7 @@ textarea.ant-input {
 
 .radio-or.ant-radio-button-wrapper-checked {
   border-color: var(--vben-warning) !important;
-  color: var(--vben-warning) !important;
+  color: var(--hue-orange-text) !important;
 }
 
 /* ========================================
@@ -719,17 +696,106 @@ textarea.ant-input {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--scrollbar);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--scrollbar-hover);
 }
 
 /* ========================================
    5. 响应式调整（小屏幕进一步紧凑）
    ======================================== */
+/* 设置页：字段标签用黑色加粗文字，和内容同一行 */
+.field-chip,
+.line-form .ant-form-item-label > label {
+  display: inline-flex !important;
+  align-items: center;
+  width: fit-content;
+  height: auto !important;
+  margin: 0;
+  padding: 0 !important;
+  border-radius: 0;
+  color: var(--vben-text-primary) !important;
+  background: transparent;
+  font-size: 13px !important;
+  font-weight: 700;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+/* 同一表单内各项共用一列标签宽度（取最长标签），控件左边起点对齐 */
+.line-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.line-form > * {
+  grid-column: 1 / -1;
+}
+
+.line-form > .ant-form-item,
+.line-form > .ant-form-item > .ant-form-item-row {
+  display: grid !important;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: start;
+}
+
+.line-form .ant-form-item-label {
+  flex: none !important;
+  width: auto !important;
+  max-width: none !important;
+  padding: 5px 0 0 !important;
+  text-align: left !important;
+}
+
+.line-form .ant-form-item-control {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0;
+  max-width: none !important;
+}
+
+.line-form > .ant-form-item > .ant-form-item-row > .ant-form-item-control {
+  grid-column: 2;
+}
+
+.line-form .ant-input,
+.line-form .ant-input-affix-wrapper,
+.line-form .ant-select {
+  max-width: 100%;
+}
+
+.line-form .ant-input-number-group-wrapper {
+  display: inline-flex;
+  width: 168px;
+  max-width: 100%;
+}
+
+.line-form .ant-input-number-group {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.line-form .ant-input-number {
+  flex: 1 1 auto;
+  width: auto !important;
+  min-width: 0;
+}
+
+.line-form .ant-input-number-group-addon {
+  display: flex !important;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   :root {
     --vben-font-size-base: 12px;

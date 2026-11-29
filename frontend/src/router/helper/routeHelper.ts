@@ -18,7 +18,9 @@ let dynamicViewsModules: Record<string, () => Promise<Recordable>>;
 
 // Dynamic introduction
 function asyncImportRoute(routes: AppRouteRecordRaw[] | undefined) {
-  dynamicViewsModules = dynamicViewsModules || import.meta.glob('../../views/**/*.{vue,tsx}');
+  // 只收业务页与系统页，其余目录不进生产包
+  dynamicViewsModules =
+    dynamicViewsModules || import.meta.glob('../../views/{platform,fault,sys}/**/*.{vue,tsx}');
   if (!routes) return;
   routes.forEach((item) => {
     if (!item.component && item.meta?.frameSrc) {

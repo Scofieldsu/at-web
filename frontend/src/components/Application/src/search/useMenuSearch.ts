@@ -23,6 +23,11 @@ function transform(c: string) {
   return code.includes(c) ? `\\${c}` : c;
 }
 
+// 下拉分组名（meta.group，如「故障模拟」）也参与匹配
+function searchText(item: Menu) {
+  return `${item.name ?? ''} ${item.meta?.group ?? ''}`.toLowerCase();
+}
+
 function createSearchReg(key: string) {
   const keys = [...key].map((item) => transform(item));
   const str = ['', ...keys, ''].join('.*');
@@ -58,7 +63,7 @@ export function useMenuSearch(refs: Ref<HTMLElement[]>, scrollWrap: Ref, emit: A
     }
     const reg = createSearchReg(unref(keyword));
     const filterMenu = filter(menuList, (item) => {
-      return reg.test(item.name?.toLowerCase()) && !item.hideMenu;
+      return reg.test(searchText(item)) && !item.hideMenu && !item.meta?.hideMenu;
     });
     searchResult.value = handlerSearchResult(filterMenu, reg);
     activeIndex.value = 0;
@@ -70,13 +75,14 @@ export function useMenuSearch(refs: Ref<HTMLElement[]>, scrollWrap: Ref, emit: A
       const { name, path, icon, children, hideMenu, meta } = item;
       if (
         !hideMenu &&
-        reg.test(name?.toLowerCase() ?? '') &&
+        !meta?.hideMenu &&
+        reg.test(searchText(item)) &&
         (!children?.length || meta?.hideChildrenInMenu)
       ) {
         const chars: { char: string; highlight: boolean }[] = [];
 
         // 显示字符串
-        const label = (parent?.name ? `${parent.name} > ${name}` : name) ?? '';
+        const label = [parent?.name, meta?.group, name].filter(Boolean).join(' > ');
         const labelChars = label.split('');
         let labelPointer = 0;
 

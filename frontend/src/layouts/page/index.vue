@@ -6,9 +6,7 @@
         :name="
           getTransitionName({
             route,
-            openCache,
             enableTransition: getEnableTransition,
-            cacheTabs: getCaches,
             def: getBasicTransition,
           })
         "
@@ -16,15 +14,15 @@
         appear
       >
         <keep-alive v-if="openCache" :include="getCaches">
-          <component :is="Component" :key="route.fullPath" />
+          <component :is="Component" :key="getViewKey(route)" />
         </keep-alive>
-        <component v-else :is="Component" :key="route.fullPath" />
+        <component v-else :is="Component" :key="getViewKey(route)" />
       </transition>
       <template v-else>
         <keep-alive v-if="openCache" :include="getCaches">
-          <component :is="Component" :key="route.fullPath" />
+          <component :is="Component" :key="getViewKey(route)" />
         </keep-alive>
-        <component v-else :is="Component" :key="route.fullPath" />
+        <component v-else :is="Component" :key="getViewKey(route)" />
       </template>
     </template>
   </RouterView>
@@ -32,6 +30,7 @@
 </template>
 
 <script lang="ts" setup>
+  import type { RouteLocationNormalizedLoaded } from 'vue-router';
   import { computed, unref } from 'vue';
 
   import FrameLayout from '@/layouts/iframe/index.vue';
@@ -61,4 +60,9 @@
     }
     return tabStore.getCachedTabList;
   });
+
+  // 同一中心页的各标签路由（meta.hub 相同）共用一个页面实例：切标签只换内容，不重建整页、不播页面过渡
+  function getViewKey(route: RouteLocationNormalizedLoaded) {
+    return route.meta.hub || route.fullPath;
+  }
 </script>

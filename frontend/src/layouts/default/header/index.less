@@ -10,8 +10,8 @@
   height: @header-height;
   margin-left: -1px;
   padding: 0;
-  background-color: @white;
-  color: @white;
+  background-color: var(--header-bg-color);
+  color: var(--header-text);
   line-height: @header-height;
 
   &--mobile {
@@ -81,7 +81,7 @@
         }
 
         svg {
-          fill: #000;
+          fill: var(--header-text);
         }
       }
 
@@ -137,10 +137,10 @@
   &--light {
     border-bottom: 1px solid @header-light-bottom-border-color;
     border-left: 1px solid @header-light-bottom-border-color;
-    background-color: @white !important;
+    background-color: var(--header-bg-color) !important;
 
     .@{header-prefix-cls}-logo {
-      color: @text-color-base;
+      color: var(--header-text);
 
       &:hover {
         background-color: @header-light-bg-hover-color;
@@ -149,7 +149,7 @@
 
     .@{header-prefix-cls}-action {
       &__item {
-        color: @text-color-base;
+        color: var(--header-text);
 
         .app-iconify {
           padding: 0 10px;
@@ -163,14 +163,14 @@
 
       &-icon,
       span[role='img'] {
-        color: @text-color-base;
+        color: var(--header-text);
       }
     }
   }
 
   &--dark {
-    border-bottom: 1px solid @border-color-base;
-    border-left: 1px solid @border-color-base;
+    border-bottom: 1px solid var(--header-border);
+    border-left: 1px solid var(--header-border);
     background-color: @header-dark-bg-color !important;
     .@{header-prefix-cls}-logo {
       &:hover {
@@ -180,6 +180,8 @@
 
     .@{header-prefix-cls}-action {
       &__item {
+        color: var(--header-text-muted);
+
         .app-iconify {
           padding: 0 10px;
           font-size: 16px !important;
@@ -187,13 +189,18 @@
 
         .ant-badge {
           span {
-            color: @white;
+            color: var(--header-text);
           }
         }
 
         &:hover {
-          background-color: @header-dark-bg-hover-color;
+          color: var(--header-text);
+          background-color: var(--header-hover-bg);
         }
+      }
+
+      span[role='img'] {
+        color: var(--header-text-muted);
       }
     }
   }

@@ -1,180 +1,169 @@
 <template>
-  <a-card class="theme-card">
-    <template #title>
-      <div class="hdr">
-        <div>
-          <span class="sec-title tint-blue"><SlidersOutlined />测试参数 — 各平台执行参数</span>
-          <a-tag v-if="currentEnv" :color="currentEnv === 'dev' ? 'blue' : 'orange'" style="margin-left: 8px">
-            {{ currentEnv === 'dev' ? '开发环境' : '生产环境' }}
-          </a-tag>
-        </div>
-        <div>
-          <a-button :loading="loading" size="small" @click="load">重新加载</a-button>
-          <a-button type="primary" size="small" :loading="saving" @click="save">保存计划</a-button>
-        </div>
-      </div>
-    </template>
-
-    <!-- 顶部提示：与「消息注入」页目标连接提示一致（蓝感叹号 + 12px 字号） -->
-    <div class="conn-tip">
-      <div class="conn-tip-line">
-        <ExclamationCircleOutlined class="conn-tip-icon" />
-        <span class="conn-tip-body">
-          此处填写 4 个平台的执行参数。执行用例时，按勾选的平台读取对应参数注入用例（覆盖用例默认值，留空则用用例自带默认）。
-        </span>
-      </div>
+  <div class="page plan-page">
+    <div class="plan-head">
+      <span class="sec-title tint-blue"><SlidersOutlined />测试参数 — 各平台执行参数</span>
+      <a-tag v-if="currentEnv" :color="currentEnv === 'dev' ? 'blue' : 'orange'">
+        {{ currentEnv === 'dev' ? '开发环境' : '生产环境' }}
+      </a-tag>
+      <span class="head-hint">
+        <ExclamationCircleOutlined />
+        执行用例时，按勾选的平台读取对应列注入用例（覆盖用例默认值，留空则用用例自带默认）
+      </span>
+      <span class="grow"></span>
+      <a-button :loading="loading" size="small" @click="reload">重新加载</a-button>
     </div>
 
-    <!-- 4 平台参数：2×2 平铺展示，不再用 tab 切换 -->
-    <div class="plan-grid">
-      <a-card v-for="p in PLATFORMS" :key="p.value" class="theme-card plan-cell">
-        <template #title>
-          <span class="sec-title" :class="p.tint">
-            <span class="pf-mark" :class="p.mark">{{ p.markChar }}</span>
-            {{ p.label }} · 执行参数
-          </span>
-        </template>
-        <a-form layout="horizontal" :label-col="{ style: { width: '96px' } }">
-          <a-form-item label="版本">
-            <a-auto-complete
-              v-model:value="plan[p.value].version"
-              :options="versionOptions[p.value] || []"
-              :filter-option="false"
-              placeholder="选择或输入版本，如 2.0.1.2，留空用用例默认"
-              @dropdownVisibleChange="(open) => onVersionDropdown(p.value, open)"
-            >
-              <template #notFoundContent>
-                <span v-if="versionsLoading[p.value]">加载中...</span>
-                <span v-else>无可用版本，可直接输入</span>
-              </template>
-            </a-auto-complete>
-          </a-form-item>
-          <a-form-item label="安装类型">
-            <a-select v-model:value="plan[p.value].install_type">
-              <a-select-option value="main">main</a-select-option>
-              <a-select-option value="full">full</a-select-option>
-            </a-select>
-          </a-form-item>
-          <a-form-item label="下载地址">
-            <a-input v-model:value="plan[p.value].download_url" placeholder="可选，留空则按平台及版本下载" />
-          </a-form-item>
-          <a-form-item label="目标机器">
-            <a-input v-model:value="plan[p.value].target_machine" placeholder="可选，留空为本机" />
-          </a-form-item>
-          <a-form-item label="店铺">
-            <a-select
-              v-model:value="plan[p.value].shop"
-              show-search
-              allow-clear
-              placeholder="选择或输入店铺"
-              :options="shopList(p.value).map((s) => ({ label: s, value: s }))"
-              @change="onShopChange(p.value)"
-            />
-          </a-form-item>
-          <a-form-item label="Agent">
-            <a-select
-              v-model:value="plan[p.value].agent"
-              show-search
-              allow-clear
-              placeholder="选择或输入 agent"
-              :options="agentList(p.value).map((a) => ({ label: a, value: a }))"
-            />
-          </a-form-item>
-        </a-form>
-      </a-card>
+    <!-- 字段 × 平台矩阵：一行一个参数，一列一个平台，方便横向对比 -->
+    <div class="matrix-wrap">
+      <table class="plan-matrix">
+        <colgroup>
+          <col class="field-col" />
+          <col v-for="p in PLATFORMS" :key="p" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>参数</th>
+            <th v-for="p in PLATFORMS" :key="p">
+              <div class="pf-th">
+                <span class="pf-tag" :class="`pf-${p}`">{{ platformName(p) }}</span>
+                <a-tooltip v-if="changedCount(p)" :title="`${changedCount(p)} 处未保存`">
+                  <span class="dirty-dot"></span>
+                </a-tooltip>
+                <span class="grow"></span>
+                <a-button type="link" size="small" class="copy-btn" @click="openCopy(p)">
+                  <CopyOutlined />复制到其他平台
+                </a-button>
+              </div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="f in PLAN_FIELDS" :key="f.key">
+            <th>
+              <span class="field-label">{{ f.label }}</span>
+              <a-tooltip v-if="FIELD_TIPS[f.key]" :title="FIELD_TIPS[f.key]">
+                <QuestionCircleOutlined class="field-tip" />
+              </a-tooltip>
+            </th>
+            <td v-for="p in PLATFORMS" :key="p" :class="{ changed: isChanged(p, f.key) }">
+              <PlanFieldInput
+                :field="f.key"
+                :platform="p"
+                :value="plan[p][f.key]"
+                :shop="plan[p].shop"
+                :opts="opts"
+                :placeholder="CELL_PH[f.key]"
+                @update:value="(v: string) => setField(p, f.key, v)"
+              />
+              <div v-if="f.key === 'version' && isStale(p)" class="latest-tip">
+                <span>仓库最新 <b class="mono">{{ opts.latestVersion(p) }}</b></span>
+                <a @click="setField(p, 'version', opts.latestVersion(p))">用最新版</a>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-  </a-card>
+
+    <StickySaveBar :dirty="dirty" :saving="saving" :count="dirtyCount" save-text="保存计划" @save="save" @discard="discard" />
+
+    <a-modal
+      v-model:open="copyOpen"
+      :title="`把${platformName(copySource)}的参数复制到其他平台`"
+      ok-text="复制"
+      :ok-button-props="{ disabled: !copyTargets.length || !copyFields.length }"
+      width="560px"
+      @ok="applyCopy"
+    >
+      <a-form layout="vertical" class="copy-form">
+        <a-form-item label="复制到">
+          <a-checkbox-group v-model:value="copyTargets" :options="copyTargetOptions" />
+        </a-form-item>
+        <a-form-item label="复制哪些参数">
+          <a-checkbox-group v-model:value="copyFields" class="copy-fields">
+            <a-checkbox v-for="f in PLAN_FIELDS" :key="f.key" :value="f.key">
+              {{ f.label }}
+              <span class="copy-val">{{ plan[copySource]?.[f.key] || '（空）' }}</span>
+            </a-checkbox>
+          </a-checkbox-group>
+        </a-form-item>
+      </a-form>
+      <div class="copy-hint">版本号、下载地址、店铺和 Agent 一般各平台不同，默认不勾选。复制后要点底部的「保存计划」才会生效。</div>
+    </a-modal>
+  </div>
 </template>
 
 <script lang="ts" setup>
   defineOptions({ name: 'TestPlan' });
-  import { ref, reactive, onMounted } from 'vue';
-  import { SlidersOutlined, ExclamationCircleOutlined } from '@ant-design/icons-vue';
+  import { computed, onMounted, reactive, ref } from 'vue';
+  import {
+    CopyOutlined,
+    ExclamationCircleOutlined,
+    QuestionCircleOutlined,
+    SlidersOutlined,
+  } from '@ant-design/icons-vue';
   import { message } from 'ant-design-vue';
   import http from '@/api/platform/http';
+  import { PLATFORMS, platformName } from './settings/common';
+  import PlanFieldInput from './components/PlanFieldInput.vue';
+  import StickySaveBar from './components/StickySaveBar.vue';
+  import { PLAN_FIELDS, emptyPlan, planFieldLabel, usePlanOptions } from './components/planParams';
+  import type { PlanFieldKey, PlatformPlan } from './components/planParams';
+  import { confirmDiscard, useUnsavedGuard } from './composables/useUnsavedGuard';
 
-  const PLATFORMS = [
-    { value: 'platform_a', label: '平台A', tint: 'tint-red', mark: 'pf-jd', markChar: '京' },
-    { value: 'platform_b', label: '平台B', tint: 'tint-blue', mark: 'pf-qn', markChar: '千' },
-    { value: 'platform_c', label: '平台C', tint: 'tint-orange', mark: 'pf-pdd', markChar: '拼' },
-    { value: 'platform_d', label: '平台D', tint: 'tint-green', mark: 'pf-dy', markChar: '抖' },
-  ];
+  // 矩阵单元格窄，占位符用短句，完整说明放在行头的问号里
+  const CELL_PH: Record<PlanFieldKey, string> = {
+    version: '留空用用例默认',
+    install_type: '留空用用例默认',
+    download_url: '留空按平台及版本下载',
+    target_machine: '留空自动选空闲机器',
+    shop: '选择店铺',
+    agent: '选择 Agent',
+  };
+  const FIELD_TIPS: Partial<Record<PlanFieldKey, string>> = {
+    version: '选择或输入版本，如 2.0.1.2；候选来自版本仓库，最新上传的排在最前。留空用用例默认',
+    download_url: '可选，留空则按平台及版本下载',
+    target_machine: '可选，留空则自动回归时选空闲机器',
+    agent: '候选随所选店铺变化；没选店铺时列出该平台全部 Agent',
+  };
+  const COPY_DEFAULT_FIELDS: PlanFieldKey[] = ['install_type', 'target_machine'];
 
+  const opts = usePlanOptions();
   const loading = ref(false);
   const saving = ref(false);
-  const currentEnv = ref('');
+  const planEnv = ref('');
+  const currentEnv = computed(() => planEnv.value || opts.env.value);
 
-  // 各平台参数（用 reactive，模板里按 plan[平台] 访问）
-  const empty = () => ({
-    version: '',
-    install_type: 'main',
-    download_url: '',
-    target_machine: '',
-    shop: '',
-    agent: '',
-  });
-  const plan = reactive<any>({
-    platform_a: empty(),
-    platform_b: empty(),
-    platform_c: empty(),
-    platform_d: empty(),
-  });
+  const clonePlan = (src: Record<string, PlatformPlan>) =>
+    Object.fromEntries(PLATFORMS.map((p) => [p, { ...emptyPlan(), ...(src[p] || {}) }])) as Record<string, PlatformPlan>;
 
-  // 版本下拉框（支持输入）：各平台选项从 MinIO 对应 bucket 动态获取
-  const versionOptions = reactive<Record<string, { value: string }[]>>({});
-  const versionsLoading = reactive<Record<string, boolean>>({});
+  // 各平台参数（模板里按 plan[平台] 访问）；saved 是上次读取 / 保存时的快照，用来算未保存的格子
+  const plan = reactive<Record<string, PlatformPlan>>(clonePlan({}));
+  const saved = ref<Record<string, PlatformPlan>>(clonePlan({}));
 
-  async function loadVersions(platform: string) {
-    if (!platform) return;
-    versionsLoading[platform] = true;
-    try {
-      const { data } = await http.get('/env/versions', { params: { platform } });
-      const versions: string[] = data.versions || [];
-      versionOptions[platform] = versions.map((v) => ({ value: v }));
-    } catch (e) {
-      // 拉取失败不阻断，仍可手填
-      versionOptions[platform] = [];
-    } finally {
-      versionsLoading[platform] = false;
-    }
+  const isChanged = (p: string, key: PlanFieldKey) => (plan[p]?.[key] ?? '') !== (saved.value[p]?.[key] ?? '');
+  const changedCount = (p: string) => PLAN_FIELDS.filter((f) => isChanged(p, f.key)).length;
+  const dirtyCount = computed(() => PLATFORMS.reduce((n, p) => n + changedCount(p), 0));
+  const dirty = computed(() => dirtyCount.value > 0);
+
+  useUnsavedGuard(dirty);
+
+  function setField(p: string, key: PlanFieldKey, v: string) {
+    plan[p][key] = v;
+    if (key === 'shop') clearAgentIfInvalid(p);
   }
 
-  // 首次展开某平台版本下拉时按需拉取，避免重复请求
-  function onVersionDropdown(platform: string, open: boolean) {
-    if (open && !versionOptions[platform]) loadVersions(platform);
+  // 切店铺后，若当前 agent 不在新店铺候选里则清空，便于重选；没有店铺配置时不动
+  function clearAgentIfInvalid(p: string) {
+    if (!plan[p].agent || !opts.hasShopOptions(p)) return;
+    if (!opts.agentList(p, plan[p].shop).includes(plan[p].agent)) plan[p].agent = '';
   }
 
-  // settings 里各平台的店铺→agents 选项
-  const options = ref<any>({});
-
-  function shopList(platform: string) {
-    return Object.keys(options.value[platform] || {});
-  }
-  function agentList(platform: string) {
-    const shop = plan[platform].shop;
-    const shops = options.value[platform] || {};
-    // 选中的店铺有对应 agents 则返回之；否则汇总该平台所有 agents 作为候选
-    if (shop && shops[shop]) return shops[shop];
-    return [...new Set(Object.values(shops).flat())];
-  }
-  function onShopChange(platform: string) {
-    // 切店铺后，若当前 agent 不在新店铺候选里则清空，便于重选
-    const agents = agentList(platform);
-    if (plan[platform].agent && !agents.includes(plan[platform].agent)) {
-      plan[platform].agent = '';
-    }
-  }
-
-  async function loadOptions() {
-    try {
-      const { data } = await http.get('/plan/options');
-      // 后端返回 {options, env}；兼容旧结构（直接返回映射）
-      options.value = data.options ?? data ?? {};
-      if (data.env) currentEnv.value = data.env;
-    } catch (e) {
-      // 选项拉取失败不阻断，仍可手填
-      options.value = {};
-    }
+  /** 已填版本与版本仓库最新上传的版本不一致（与总览版本卡同一口径） */
+  function isStale(p: string) {
+    const latest = opts.latestVersion(p);
+    const v = plan[p].version;
+    return !!(v && latest && v !== latest);
   }
 
   async function load() {
@@ -182,10 +171,11 @@
     try {
       const { data } = await http.get('/plan/');
       const p = data.plan || {};
-      for (const { value } of PLATFORMS) {
-        Object.assign(plan[value], empty(), p[value] || {});
+      for (const pf of PLATFORMS) {
+        Object.assign(plan[pf], emptyPlan(), p[pf] || {});
       }
-      if (data.env) currentEnv.value = data.env;
+      saved.value = clonePlan(plan);
+      if (data.env) planEnv.value = data.env;
     } catch (e) {
       message.error('读取测试计划失败');
     } finally {
@@ -193,13 +183,24 @@
     }
   }
 
+  async function reload() {
+    if (dirty.value && !(await confirmDiscard('重新加载会丢掉未保存的修改，确定吗？'))) return;
+    await Promise.all([opts.loadOptions(), load()]);
+    PLATFORMS.forEach((p) => opts.loadVersions(p));
+  }
+
+  function discard() {
+    for (const p of PLATFORMS) Object.assign(plan[p], saved.value[p]);
+  }
+
   async function save() {
     saving.value = true;
     try {
-      const payload: any = {};
-      for (const { value } of PLATFORMS) payload[value] = { ...plan[value] };
+      const payload: Record<string, PlatformPlan> = {};
+      for (const p of PLATFORMS) payload[p] = { ...plan[p] };
       const { data } = await http.put('/plan/', { plan: payload });
       if (data.success) {
+        saved.value = clonePlan(payload);
         message.success(data.env ? `已保存 ${data.env} 环境测试计划` : '测试计划已保存');
       } else {
         message.error(data.error || '保存失败');
@@ -211,71 +212,196 @@
     }
   }
 
+  // ── 复制到其他平台 ──────────────────────────────────────
+  const copyOpen = ref(false);
+  const copySource = ref<string>(PLATFORMS[0]);
+  const copyTargets = ref<string[]>([]);
+  const copyFields = ref<PlanFieldKey[]>([]);
+  const copyTargetOptions = computed(() =>
+    PLATFORMS.filter((p) => p !== copySource.value).map((p) => ({ label: platformName(p), value: p })),
+  );
+
+  function openCopy(p: string) {
+    copySource.value = p;
+    copyTargets.value = PLATFORMS.filter((x) => x !== p);
+    copyFields.value = [...COPY_DEFAULT_FIELDS];
+    copyOpen.value = true;
+  }
+
+  function applyCopy() {
+    const src = plan[copySource.value];
+    for (const t of copyTargets.value) {
+      for (const key of copyFields.value) plan[t][key] = src[key];
+      if (copyFields.value.includes('shop') && !copyFields.value.includes('agent')) clearAgentIfInvalid(t);
+    }
+    const fields = PLAN_FIELDS.filter((f) => copyFields.value.includes(f.key)).map((f) => planFieldLabel(f.key));
+    message.success(
+      `已把${fields.join('、')}复制到${copyTargets.value.map(platformName).join('、')}，保存后生效`,
+    );
+    copyOpen.value = false;
+  }
+
   onMounted(async () => {
-    await loadOptions();
+    await opts.loadOptions();
     await load();
+    // 版本候选一次拉齐，用于判断是否落后于仓库最新包
+    PLATFORMS.forEach((p) => opts.loadVersions(p));
   });
 </script>
 
-<style scoped>
-.hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-/* 顶部提示：与消息注入页 conn-tip 同款（蓝感叹号、12px 字号） */
-.conn-tip {
-  background: rgba(0, 144, 255, 0.06);
-  border: 1px solid rgba(0, 144, 255, 0.25);
-  border-radius: var(--vben-radius-lg);
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  font-size: 12px;
-}
-.conn-tip-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  line-height: 1.6;
-}
-.conn-tip-icon {
-  color: var(--info-color, #0090ff);
-  font-size: 13px;
-  flex-shrink: 0;
-  margin-top: 3px;
-}
-.conn-tip-body {
-  flex: 1;
-  color: var(--text-secondary);
-}
-/* 4 平台参数：2×2 平铺 */
-.plan-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.plan-cell {
-  min-width: 0;
-}
-/* 表单控件宽度适中 */
-.plan-cell :deep(.ant-form-item-control-input-content) {
-  max-width: 360px;
-}
-/* 平台 logo 徽章：圆角色块 + 单字 */
-.pf-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #fff;
-  flex-shrink: 0;
-}
-.pf-jd { background: #e5484d; }
-.pf-qn { background: #0090ff; }
-.pf-pdd { background: #f76b15; }
-.pf-dy { background: #30a46c; }
+<style lang="less" scoped>
+  @import './settings/layout.less';
+
+  .plan-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .plan-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+  }
+
+  .head-hint {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--text-secondary);
+    font-size: 12px;
+
+    .anticon {
+      color: var(--hue-blue-text);
+    }
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .matrix-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-card);
+  }
+
+  .plan-matrix {
+    width: 100%;
+    min-width: 980px;
+    border-spacing: 0;
+    border-collapse: separate;
+    table-layout: fixed;
+
+    col.field-col {
+      width: 112px;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-light);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th + th,
+    td {
+      border-left: 1px solid var(--border-light);
+    }
+
+    thead th {
+      padding-block: 8px;
+      background: var(--bg-card-alt);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    tbody th {
+      color: var(--text-secondary);
+      font-weight: 500;
+      line-height: 32px;
+      white-space: nowrap;
+    }
+
+    tbody tr:last-child > * {
+      border-bottom: none;
+    }
+
+    td.changed {
+      background: rgba(var(--hue-orange-rgb), 0.06);
+      box-shadow: inset 2px 0 0 var(--hue-orange);
+    }
+  }
+
+  .pf-th {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .copy-btn {
+    padding-inline: 4px;
+    font-weight: 400;
+  }
+
+  .dirty-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hue-orange);
+  }
+
+  .field-tip {
+    margin-left: 4px;
+    color: var(--text-muted);
+    cursor: help;
+  }
+
+  .latest-tip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    align-items: center;
+    margin-top: 4px;
+    color: var(--hue-orange-text);
+    font-size: 12px;
+
+    b {
+      font-weight: 600;
+    }
+  }
+
+  .copy-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    width: 100%;
+
+    :deep(.ant-checkbox-wrapper) {
+      min-width: 0;
+      margin-inline-start: 0;
+    }
+  }
+
+  .copy-val {
+    display: inline-block;
+    max-width: 150px;
+    margin-left: 4px;
+    overflow: hidden;
+    vertical-align: bottom;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .copy-hint {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
 </style>

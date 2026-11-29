@@ -6,8 +6,7 @@ import type { ProjectConfig } from '#/config';
 import { PROJ_CFG_KEY, APP_DARK_MODE_KEY } from '@/enums/cacheEnum';
 import projectSetting from '@/settings/projectSetting';
 
-import { updateDarkTheme } from '@/logics/theme/dark';
-import { updateHeaderBgColor, updateSidebarBgColor } from '@/logics/theme/updateBackground';
+import { applyAppTheme } from '@/logics/theme/appTheme';
 import { updateColorWeak } from '@/logics/theme/updateColorWeak';
 import { updateGrayMode } from '@/logics/theme/updateGrayMode';
 
@@ -16,7 +15,6 @@ import { useLocaleStore } from '@/store/modules/locale';
 
 import { getCommonStoragePrefix, getStorageShortName } from '@/utils/env';
 
-import { ThemeEnum } from '@/enums/appEnum';
 import { deepMerge } from '@/utils';
 import { Persistent } from '@/utils/cache/persistent';
 
@@ -36,18 +34,13 @@ export function initAppConfigStore() {
   projCfg.menuSetting.theme = projectSetting.menuSetting.theme;
   projCfg.menuSetting.bgColor = projectSetting.menuSetting.bgColor;
   projCfg.menuSetting.menuWidth = projectSetting.menuSetting.menuWidth;
+  projCfg.transitionSetting.enable = projectSetting.transitionSetting.enable;
+  projCfg.transitionSetting.basicTransition = projectSetting.transitionSetting.basicTransition;
   // 全局默认浅色：清除历史遗留的暗色偏好。
   // 旧版本把菜单深色主题作为默认暗色模式，写入过 __APP__DARK__MODE__，
   // 不清理会导致新版本仍整体渲染为深色。用户之后手动切换仍可生效（本会话内）。
   localStorage.removeItem(APP_DARK_MODE_KEY);
-  const darkMode = appStore.getDarkMode;
-  const {
-    colorWeak,
-    grayMode,
-
-    headerSetting: { bgColor: headerBgColor } = {},
-    menuSetting: { bgColor } = {},
-  } = projCfg;
+  const { colorWeak, grayMode } = projCfg;
   try {
     grayMode && updateGrayMode(grayMode);
     colorWeak && updateColorWeak(colorWeak);
@@ -56,15 +49,7 @@ export function initAppConfigStore() {
   }
   appStore.setProjectConfig(projCfg);
 
-  // init dark mode
-  updateDarkTheme(darkMode);
-  if (darkMode === ThemeEnum.DARK) {
-    updateHeaderBgColor();
-    updateSidebarBgColor();
-  } else {
-    headerBgColor && updateHeaderBgColor(headerBgColor);
-    bgColor && updateSidebarBgColor(bgColor);
-  }
+  applyAppTheme(appStore.getAppTheme);
   // init store
   localeStore.initLocale();
 

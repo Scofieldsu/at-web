@@ -108,6 +108,7 @@ export const getMenuTriggerOptions = (hideTop: boolean) => {
 };
 
 export const routerTransitionOptions = [
+  RouterTransitionEnum.PAGE_FADE,
   RouterTransitionEnum.ZOOM_FADE,
   RouterTransitionEnum.FADE,
   RouterTransitionEnum.ZOOM_OUT,

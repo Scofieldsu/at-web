@@ -1,56 +1,50 @@
 <template>
   <div class="settings-toolbar">
-    <div class="toolbar-left">
-      <slot />
-    </div>
+    <a-tag :color="permissionTag.color" class="m-0">{{ permissionTag.label }}</a-tag>
 
-    <div class="toolbar-right">
-      <a-tag :color="permissionTag.color">{{ permissionTag.label }}</a-tag>
+    <a-tooltip v-if="isReadOnly" title="当前账号为只读权限，无法修改配置">
+      <a-tag color="orange" class="m-0">只读模式</a-tag>
+    </a-tooltip>
 
-      <a-tooltip v-if="isReadOnly" title="当前账号为只读权限，无法修改配置">
-        <a-tag color="orange">只读模式</a-tag>
-      </a-tooltip>
+    <a-button size="small" class="btn-soft-blue" @click="$emit('preview')">
+      <template #icon><EyeOutlined /></template>
+      预览
+    </a-button>
 
-      <a-button size="small" @click="$emit('preview')">
-        <template #icon><EyeOutlined /></template>
-        预览
+    <a-button size="small" class="btn-soft-cyan" @click="handleExport">
+      <template #icon><DownloadOutlined /></template>
+      导出
+    </a-button>
+
+    <a-upload
+      v-if="canImport"
+      accept=".json"
+      :before-upload="handleImport"
+      :show-upload-list="false"
+    >
+      <a-button size="small" class="btn-soft-green" :loading="importing">
+        <template #icon><UploadOutlined /></template>
+        导入
       </a-button>
+    </a-upload>
 
-      <a-button size="small" @click="handleExport">
-        <template #icon><DownloadOutlined /></template>
-        导出配置
+    <a-dropdown v-if="canEdit">
+      <a-button size="small" class="btn-soft-purple">
+        <template #icon><AppstoreOutlined /></template>
+        模板
+        <DownOutlined class="caret" />
       </a-button>
-
-      <a-upload
-        v-if="canImport"
-        accept=".json"
-        :before-upload="handleImport"
-        :show-upload-list="false"
-      >
-        <a-button size="small" :loading="importing">
-          <template #icon><UploadOutlined /></template>
-          导入配置
-        </a-button>
-      </a-upload>
-
-      <a-dropdown v-if="canEdit">
-        <a-button size="small">
-          <template #icon><AppstoreOutlined /></template>
-          加载模板
-          <DownOutlined style="font-size: 11px; margin-left: 2px" />
-        </a-button>
-        <template #overlay>
-          <a-menu @click="handleTemplate">
-            <a-menu-item v-for="t in templates" :key="t.id">
-              <div class="template-item">
-                <span class="template-name">{{ t.name }}</span>
-                <span class="template-desc">{{ t.description }}</span>
-              </div>
-            </a-menu-item>
-          </a-menu>
-        </template>
-      </a-dropdown>
-    </div>
+      <template #overlay>
+        <a-menu @click="handleTemplate">
+          <a-menu-item v-for="t in templates" :key="t.id">
+            <div class="template-item">
+              <span class="template-name">{{ t.name }}</span>
+              <span class="template-desc">{{ t.description }}</span>
+            </div>
+          </a-menu-item>
+        </a-menu>
+      </template>
+    </a-dropdown>
   </div>
 </template>
 
@@ -120,46 +114,35 @@
 </script>
 
 <style lang="less" scoped>
+  @import '../layout.less';
+
   .settings-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 16px;
-    padding: 10px 16px;
-    background: var(--vben-bg-elevated, #fafafa);
-    border: 1px solid var(--vben-border, #e5e5e5);
-    border-radius: 4px;
+    gap: 6px;
+    padding-bottom: 4px;
 
-    .toolbar-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--vben-text-primary);
+    .caret {
+      margin-left: 2px;
+      font-size: 11px;
+    }
+  }
+
+  /* 下拉菜单渲染在 body 下，不能嵌在 .settings-toolbar 里 */
+  .template-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    .template-name {
+      font-size: 13px;
+      font-weight: 500;
     }
 
-    .toolbar-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .template-item {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-
-      .template-name {
-        font-weight: 500;
-        font-size: 13px;
-      }
-
-      .template-desc {
-        font-size: 11px;
-        color: var(--vben-text-tertiary);
-      }
+    .template-desc {
+      color: var(--text-muted);
+      font-size: 11px;
     }
   }
 </style>

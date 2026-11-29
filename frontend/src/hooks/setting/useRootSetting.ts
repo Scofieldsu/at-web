@@ -3,7 +3,7 @@ import type { ProjectConfig } from '#/config';
 import { computed } from 'vue';
 
 import { useAppStore } from '@/store/modules/app';
-import { ContentEnum, ThemeEnum } from '@/enums/appEnum';
+import { AppThemeEnum, ContentEnum, ThemeEnum } from '@/enums/appEnum';
 
 type RootSetting = Omit<
   ProjectConfig,
@@ -53,6 +53,8 @@ export function useRootSetting() {
 
   const getDarkMode = computed(() => appStore.getDarkMode);
 
+  const getAppTheme = computed(() => appStore.getAppTheme);
+
   const getLayoutContentMode = computed(() =>
     appStore.getProjectConfig.contentMode === ContentEnum.FULL
       ? ContentEnum.FULL
@@ -65,6 +67,10 @@ export function useRootSetting() {
 
   function setDarkMode(mode: ThemeEnum) {
     appStore.setDarkMode(mode);
+  }
+
+  function setAppTheme(theme: AppThemeEnum) {
+    appStore.setAppTheme(theme);
   }
   return {
     setRootSetting,
@@ -90,6 +96,8 @@ export function useRootSetting() {
     getThemeColor,
     getDarkMode,
     setDarkMode,
+    getAppTheme,
+    setAppTheme,
     getShowDarkModeToggle,
   };
 }

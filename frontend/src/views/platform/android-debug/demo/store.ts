@@ -1,7 +1,7 @@
 /**
  * 演示设备状态机 — at-web 无真实设备，这里用纯内存 + 响应式 ref 模拟
  * 「双设备并行调试」的全部行为，对外暴露与真实 API 同名的方法，页面层
- * 与 rpa-test-automation 的组件写法保持一致，只是数据源换成内存。
+ * 组件写法与真实设备版保持一致，只是数据源换成内存。
  *
  * 语义动作（layout.ts 元素上的 action）在此被解释为状态迁移：
  *   open-album / back / tab-xxx / select / send / press-home / app-start ...
@@ -14,16 +14,22 @@ import { reactive, readonly } from 'vue';
 import type { DemoDevice } from './devices';
 import { DEMO_DEVICES } from './devices';
 import type { PageState } from './layout';
-import { buildElements } from './layout';
+import { buildElements, DEMO_APP } from './layout';
 import { buildTree, summarize } from './tree';
+
+/** 相册目录里的一个文件（演示：内存记录，用于相册列表 / 刷新展示） */
+interface AlbumEntry {
+  name: string;
+  size: string;
+  time: string;
+}
 
 interface DeviceRuntime {
   udid: string;
   online: boolean;
   state: PageState;
-  /** 相册目录里已"推送"的文件名（演示：内存记录，用于相册列表/刷新展示） */
-  pushedPictures: string[];
-  pushedVideos: string[];
+  pushedPictures: AlbumEntry[];
+  pushedVideos: AlbumEntry[];
   /** 当前前台 App（app-start / home 时更新） */
   currentApp: { package: string; activity: string };
   /** 画面帧号 — 每次「刷新/自动刷新」自增，驱动镜像重绘（模拟实时画面） */
@@ -32,11 +38,41 @@ interface DeviceRuntime {
 
 export type { DeviceRuntime };
 
-const DYPACKAGE = 'com.ss.android.ugc.aweme.lite';
-const DY_ACTIVITY = '.lite.activity.LiteMainActivity';
+const LAUNCHER = { package: 'com.android.launcher3', activity: '.Launcher' };
+const VIDEO_EXTS = ['mp4', 'mov', 'avi', '3gp', 'mkv'];
 
 function freshPageState(): PageState {
   return { page: 'home', albumTab: 'all', selected: [], battery: 80 };
+}
+
+function hash(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function fmtNow(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** 生成一条相册记录：大小按文件名稳定生成，时间优先取文件名里的 yyyyMMdd_HHmmss */
+function albumEntry(name: string, video: boolean): AlbumEntry {
+  const h = hash(name);
+  const mb = video ? 8 + (h % 520) / 10 : 0.4 + (h % 56) / 10;
+  const m = name.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\d{2}/);
+  const time = m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}` : fmtNow();
+  return { name, size: `${mb.toFixed(1)}M`, time };
+}
+
+function upsert(list: AlbumEntry[], entry: AlbumEntry) {
+  const i = list.findIndex((e) => e.name === entry.name);
+  if (i >= 0) list.splice(i, 1, entry);
+  else list.push(entry);
 }
 
 function makeRuntime(dev: DemoDevice): DeviceRuntime {
@@ -49,9 +85,9 @@ function makeRuntime(dev: DemoDevice): DeviceRuntime {
       'IMG_20260902_084115.jpg',
       'IMG_20260905_190233.png',
       'Screenshot_20260907_111200.jpg',
-    ],
-    pushedVideos: ['VID_20260903_142210.mp4'],
-    currentApp: { package: 'com.android.launcher3', activity: '.Launcher' },
+    ].map((n) => albumEntry(n, false)),
+    pushedVideos: [albumEntry('VID_20260903_142210.mp4', true)],
+    currentApp: { ...LAUNCHER },
     frame: 0,
   };
 }
@@ -65,6 +101,8 @@ interface DemoStore {
   /** 画面重绘一帧（手动刷新 / 自动刷新 / 操作后触发都走这里，frame 自增驱动镜像） */
   tick: (udid: string) => void;
   info: (udid: string) => { udid: string; name: string; online: boolean; model: string; sdk: number; width: number; height: number; current_app: { package: string; activity: string } };
+  /** 设备负载（演示：随画面帧号波动） */
+  stats: (udid: string) => { cpu_percent: number; memory_mb: number };
   click: (udid: string, x: number, y: number) => void;
   swipe: (udid: string, x1: number, y1: number, x2: number, y2: number) => void;
   press: (udid: string, key: string) => void;
@@ -73,6 +111,7 @@ interface DemoStore {
   appStop: (udid: string, pkg: string) => void;
   pushFile: (udid: string, name: string, ext: string, dir?: string) => string;
   pushAssets: (udid: string) => { pushed: string[]; failed: { name: string; error: string }[] };
+  /** 相册目录的 `ls -lh` 输出（toybox 格式） */
   listAlbum: (udid: string) => { pictures: string; videos: string };
   dump: (udid: string) => { tree: any; summary: { total: number; clickable: number; checkable: number; packages: string[] }; window_size: number[]; current_app: { package: string; activity: string } };
   findSelectors: (udid: string, kind: string) => Record<string, { id: string; confidence: string; reason: string }[]>;
@@ -101,7 +140,7 @@ export function useAndroidDemo(): DemoStore {
       s.page = 'album';
       s.albumTab = 'all';
       s.selected = [];
-      r.currentApp = { package: DYPACKAGE, activity: DY_ACTIVITY };
+      r.currentApp = { package: DEMO_APP.package, activity: DEMO_APP.activity };
       return;
     }
     if (action === 'back') {
@@ -123,7 +162,7 @@ export function useAndroidDemo(): DemoStore {
       // 演示：发送后回到首页并清空选择
       s.page = 'home';
       s.selected = [];
-      r.currentApp = { package: DYPACKAGE, activity: DY_ACTIVITY };
+      r.currentApp = { package: DEMO_APP.package, activity: DEMO_APP.activity };
     }
   }
 
@@ -157,7 +196,7 @@ export function useAndroidDemo(): DemoStore {
       if (!r) return;
       r.online = false;
       r.state = freshPageState();
-      r.currentApp = { package: 'com.android.launcher3', activity: '.Launcher' };
+      r.currentApp = { ...LAUNCHER };
     },
 
     tick(udid) {
@@ -178,6 +217,17 @@ export function useAndroidDemo(): DemoStore {
         width: dev.width,
         height: dev.height,
         current_app: r.currentApp,
+      };
+    },
+
+    stats(udid) {
+      const r = rt(udid);
+      const seed = hash(udid);
+      const f = r?.frame ?? 0;
+      const busy = r?.currentApp.package === DEMO_APP.package ? 14 : 0;
+      return {
+        cpu_percent: 6 + busy + ((seed + f * 7) % 13),
+        memory_mb: 2600 + (seed % 400) + busy * 30 + ((f * 37) % 120),
       };
     },
 
@@ -208,7 +258,7 @@ export function useAndroidDemo(): DemoStore {
       if (!r) return;
       if (key === 'home') {
         r.state = freshPageState();
-        r.currentApp = { package: 'com.android.launcher3', activity: '.Launcher' };
+        r.currentApp = { ...LAUNCHER };
         return;
       }
       if (key === 'back') {
@@ -225,8 +275,8 @@ export function useAndroidDemo(): DemoStore {
       const r = rt(udid);
       if (!r) return;
       r.state = freshPageState();
-      if (pkg === DYPACKAGE) {
-        r.currentApp = { package: DYPACKAGE, activity: DY_ACTIVITY };
+      if (pkg === DEMO_APP.package) {
+        r.currentApp = { package: DEMO_APP.package, activity: DEMO_APP.activity };
       } else {
         r.currentApp = { package: pkg, activity: '.MainActivity' };
       }
@@ -236,18 +286,17 @@ export function useAndroidDemo(): DemoStore {
       const r = rt(udid);
       if (!r) return;
       if (r.currentApp.package === pkg) {
-        r.currentApp = { package: 'com.android.launcher3', activity: '.Launcher' };
+        r.currentApp = { ...LAUNCHER };
       }
     },
 
     pushFile(udid, name, ext, dir) {
       const r = rt(udid);
       if (!r) return '';
-      const lower = ext.toLowerCase();
-      const video = ['.mp4', '.mov', '.avi', '.3gp'].includes(lower);
+      const video = VIDEO_EXTS.includes(ext.toLowerCase().replace(/^\./, ''));
       const remote = dir || (video ? '/sdcard/DCIM/Camera/' : '/sdcard/Pictures/');
-      if (video) r.pushedVideos.push(name);
-      else r.pushedPictures.push(name);
+      const entry = { ...albumEntry(name, video), time: fmtNow() };
+      upsert(video ? r.pushedVideos : r.pushedPictures, entry);
       return `${remote}${name}`;
     },
 
@@ -256,11 +305,11 @@ export function useAndroidDemo(): DemoStore {
       const pushed: string[] = [];
       if (r) {
         for (const f of ['assets_photo_01.jpg', 'assets_photo_02.jpg', 'assets_photo_03.png']) {
-          r.pushedPictures.push(f);
+          upsert(r.pushedPictures, { ...albumEntry(f, false), time: fmtNow() });
           pushed.push(f);
         }
         for (const f of ['assets_video_01.mp4', 'assets_video_02.mp4']) {
-          r.pushedVideos.push(f);
+          upsert(r.pushedVideos, { ...albumEntry(f, true), time: fmtNow() });
           pushed.push(f);
         }
       }
@@ -269,14 +318,16 @@ export function useAndroidDemo(): DemoStore {
 
     listAlbum(udid) {
       const r = rt(udid);
-      const fmt = (files: string[], dir: string) =>
-        files.length
-          ? files.map((f) => `-rw-rw-rw- 1 u0_a123 media 1.2M 2026-09-08 ${f.padEnd(28)} ${dir}${f}`).join('\n')
-          : '(空)';
-      if (!r) return { pictures: '(空)', videos: '(空)' };
+      const fmt = (files: AlbumEntry[]) => {
+        if (!files.length) return 'total 0';
+        const total = files.reduce((n, f) => n + parseFloat(f.size), 0);
+        const lines = files.map((f) => `-rw-rw---- 1 u0_a123 media_rw ${f.size.padStart(5)} ${f.time} ${f.name}`);
+        return [`total ${Math.round(total)}M`, ...lines].join('\n');
+      };
+      if (!r) return { pictures: 'total 0', videos: 'total 0' };
       return {
-        pictures: fmt(r.pushedPictures, '/sdcard/Pictures/'),
-        videos: fmt(r.pushedVideos, '/sdcard/DCIM/Camera/'),
+        pictures: fmt(r.pushedPictures),
+        videos: fmt(r.pushedVideos),
       };
     },
 
@@ -305,16 +356,16 @@ export function useAndroidDemo(): DemoStore {
       }
       const selected = r.state.selected.length > 0;
       const res: Record<string, { id: string; confidence: string; reason: string }[]> = {
-        album_tab: [{ id: ':id/dr8', confidence: 'high', reason: '三个 Tab（全部/图片/视频）共用同一 id' }],
+        album_tab: [{ id: ':id/k3t', confidence: 'high', reason: '三个 Tab（全部/图片/视频）共用同一 id' }],
         album_circle: [
           r.state.selected.length
-            ? { id: ':id/dsb', confidence: 'high', reason: `在 ${r.state.selected.length} 个格子右上角找到（圆圈选择器）` }
-            : { id: ':id/dsb', confidence: 'low', reason: '找到多个候选（未选中，置信度低）' },
+            ? { id: ':id/q7c', confidence: 'high', reason: `在 ${r.state.selected.length} 个格子右上角找到（圆圈选择器）` }
+            : { id: ':id/q7c', confidence: 'low', reason: '找到多个候选（未选中，置信度低）' },
         ],
         album_send: [
           selected
-            ? { id: ':id/duf', confidence: 'high', reason: `文本「发送」+ enabled + 右下角（已选 ${r.state.selected.length} 张）` }
-            : { id: ':id/duf', confidence: 'none', reason: '发送按钮 disabled（请先选中一张图）' },
+            ? { id: ':id/w2s', confidence: 'high', reason: `文本「发送」+ enabled + 右下角（已选 ${r.state.selected.length} 张）` }
+            : { id: ':id/w2s', confidence: 'none', reason: '发送按钮 disabled（请先选中一张图）' },
         ],
       };
       if (kind === 'all') return res;

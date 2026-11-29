@@ -1,8 +1,8 @@
 /**
  * 演示设备定义 — at-web 无真实 Android 设备，虚拟两台机器模拟「双设备并行调试」。
  *
- * 与真实项目 rpa-test-automation 的设备契约保持一致：
- *  - 设备 1：1080×2400 常规旗舰（与 case 坐标基准一致）
+ * 设备契约与真实后端 /devices 返回保持一致：
+ *  - 设备 1：1080×2400 常规手机（与用例坐标基准一致）
  *  - 设备 2：1200×2670 超长屏（刘海屏），用于验证坐标按比例兜底
  * 前端镜像按 width*scale / height*scale 等比缩放渲染，DOM 内元素用百分比布局，
  * 因此不同分辨率下版式一致。
@@ -30,13 +30,13 @@ function notch(width: number, height: number): boolean {
 
 export const DEMO_DEVICES: DemoDevice[] = [
   {
-    udid: '192.168.8.144:5555',
-    name: '设备 1 · 测试旗舰',
-    wired_udid: 'ZS22224B5Z',
-    notes: '有线 udid: ZS22224B5Z · 抖音极速版主力调试机（演示虚拟设备）',
+    udid: '10.0.0.101:5555',
+    name: '设备 1 · 常规手机',
+    wired_udid: 'DEMO0001A',
+    notes: '有线 udid: DEMO0001A · 演示 App 主力调试机（演示虚拟设备）',
     source: 'config',
-    model: 'Redmi K70 Pro',
-    brand: 'Xiaomi',
+    model: 'Virtual Phone A',
+    brand: 'Demo',
     sdk: 34,
     android_version: 'Android 14 (SDK 34)',
     width: 1080,
@@ -44,13 +44,13 @@ export const DEMO_DEVICES: DemoDevice[] = [
     hasNotch: notch(1080, 2400),
   },
   {
-    udid: '192.168.8.150:5555',
-    name: '设备 2 · 长屏平板',
-    wired_udid: 'YB3A7Q1M8K',
-    notes: '有线 udid: YB3A7Q1M8K · 超长屏验证坐标缩放兜底（演示虚拟设备）',
+    udid: '10.0.0.102:5555',
+    name: '设备 2 · 超长屏',
+    wired_udid: 'DEMO0002B',
+    notes: '有线 udid: DEMO0002B · 超长屏验证坐标缩放兜底（演示虚拟设备）',
     source: 'config',
-    model: 'vivo X100 Ultra',
-    brand: 'vivo',
+    model: 'Virtual Phone B',
+    brand: 'Demo',
     sdk: 34,
     android_version: 'Android 14 (SDK 34)',
     width: 1200,

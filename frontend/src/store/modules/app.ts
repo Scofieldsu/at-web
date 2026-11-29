@@ -10,15 +10,15 @@ import type { BeforeMiniState, ApiAddress } from '#/store';
 import { defineStore } from 'pinia';
 import { store } from '@/store';
 
-import { ThemeEnum } from '@/enums/appEnum';
-import { APP_DARK_MODE_KEY, PROJ_CFG_KEY, API_ADDRESS } from '@/enums/cacheEnum';
+import { AppThemeEnum, ThemeEnum } from '@/enums/appEnum';
+import { APP_THEME_MODE_KEY, PROJ_CFG_KEY, API_ADDRESS } from '@/enums/cacheEnum';
 import { Persistent } from '@/utils/cache/persistent';
-import { darkMode } from '@/settings/designSetting';
+import { getAppThemeMeta, normalizeAppTheme } from '@/settings/themeSetting';
 import { resetRouter } from '@/router';
 import { deepMerge } from '@/utils';
 
 interface AppState {
-  darkMode?: ThemeEnum;
+  appTheme?: AppThemeEnum;
   // Page loading status
   pageLoading: boolean;
   // project config
@@ -30,7 +30,7 @@ let timeId: TimeoutHandle;
 export const useAppStore = defineStore({
   id: 'app',
   state: (): AppState => ({
-    darkMode: undefined,
+    appTheme: undefined,
     pageLoading: false,
     projectConfig: Persistent.getLocal(PROJ_CFG_KEY),
     beforeMiniInfo: {},
@@ -39,12 +39,12 @@ export const useAppStore = defineStore({
     getPageLoading(state): boolean {
       return state.pageLoading;
     },
-    getDarkMode(state): 'light' | 'dark' | string {
-      return (
-        state.darkMode ||
-        localStorage.getItem(APP_DARK_MODE_KEY) ||
-        darkMode
-      );
+    getAppTheme(state): AppThemeEnum {
+      return state.appTheme || normalizeAppTheme(localStorage.getItem(APP_THEME_MODE_KEY));
+    },
+    // 明暗基调由主题决定，第三方组件（编辑器、图表、表格）只认 light / dark
+    getDarkMode(): ThemeEnum {
+      return getAppThemeMeta(this.getAppTheme).mode;
     },
 
     getBeforeMiniInfo(state): BeforeMiniState {
@@ -76,9 +76,13 @@ export const useAppStore = defineStore({
       this.pageLoading = loading;
     },
 
+    setAppTheme(theme: AppThemeEnum): void {
+      this.appTheme = theme;
+      localStorage.setItem(APP_THEME_MODE_KEY, theme);
+    },
+
     setDarkMode(mode: ThemeEnum): void {
-      this.darkMode = mode;
-      localStorage.setItem(APP_DARK_MODE_KEY, mode);
+      this.setAppTheme(mode === ThemeEnum.DARK ? AppThemeEnum.OBSIDIAN : AppThemeEnum.SKY);
     },
 
     setBeforeMiniInfo(state: BeforeMiniState): void {

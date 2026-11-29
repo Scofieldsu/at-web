@@ -1,5 +1,5 @@
 <template>
-  <a-tooltip :title="`点击切换到 ${nextEnvLabel}（config/env.json）`">
+  <a-tooltip :title="`点击切换到 ${nextEnvLabel}（写入 var/config/env.json）`">
     <div
       class="env-badge"
       :class="`env-badge--${currentEnv}`"
@@ -53,7 +53,7 @@
     switching.value = true;
     try {
       await envStore.switchEnv(nextEnv.value);
-      createMessage.success(`已切换到 ${nextEnvLabel.value}（config/env.json 已更新）`);
+      createMessage.success(`已切换到 ${nextEnvLabel.value}（var/config/env.json 已更新）`);
     } catch (e) {
       createMessage.error(`环境切换失败：${(e as Error)?.message || '未知错误'}`);
     } finally {
@@ -72,7 +72,10 @@
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.3px;
-    transition: all 0.3s ease;
+    transition:
+      color 150ms ease-out,
+      background-color 150ms ease-out,
+      border-color 150ms ease-out;
     height: 20px;
     line-height: 1;
     cursor: pointer;
@@ -86,7 +89,6 @@
 
     &__icon {
       font-size: 6px;
-      animation: pulse 2s ease-in-out infinite;
     }
 
     &__text {
@@ -107,7 +109,7 @@
 
     &--prod:hover {
       .env-badge__caret {
-        color: var(--vben-warning);
+        color: var(--hue-orange-text);
       }
     }
 
@@ -115,25 +117,26 @@
       animation: caret-spin 0.8s linear infinite;
     }
 
-    // 开发环境 - 蓝色（与侧边栏 primary 标签一致）
+    // 开发环境 - 主色（与侧边栏 primary 标签一致）
     &--dev {
-      background: rgba(99, 102, 241, 0.12);
+      background: rgba(var(--accent-rgb), var(--soft-alpha));
       color: var(--vben-primary);
-      border: 1px solid rgba(99, 102, 241, 0.25);
+      border: 1px solid rgba(var(--accent-rgb), 0.25);
 
       .env-badge__icon {
         color: var(--vben-primary);
       }
     }
 
-    // 生产环境 - 橙色/警告色（与侧边栏 warn 标签一致）
+    // 生产环境 - 橙色/警告色（与侧边栏 warn 标签一致）；只有生产环境的圆点会跳动
     &--prod {
-      background: rgba(247, 107, 21, 0.12);
-      color: var(--vben-warning);
-      border: 1px solid rgba(247, 107, 21, 0.25);
+      background: rgba(var(--hue-orange-rgb), var(--soft-alpha));
+      color: var(--hue-orange-text);
+      border: 1px solid rgba(var(--hue-orange-rgb), 0.25);
 
       .env-badge__icon {
-        color: var(--vben-warning);
+        color: var(--hue-orange-text);
+        animation: pulse 2s ease-in-out infinite;
       }
     }
 
@@ -157,18 +160,28 @@
     }
   }
 
-  // 深色主题适配
-  html[data-theme='dark'] {
-    .env-badge {
-      &--dev {
-        background: rgba(109, 112, 246, 0.15);
-        border-color: rgba(109, 112, 246, 0.3);
-      }
+  // 水墨：环境标识做成印章。开发是黛色白文印（描边），生产是朱砂朱文印（实底）——生产环境是全页唯一的大块红。
+  html[data-app-theme='ink'] .env-badge {
+    gap: 0;
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-family: var(--font-heading);
+    letter-spacing: 0.12em;
 
-      &--prod {
-        background: rgba(255, 140, 58, 0.15);
-        border-color: rgba(255, 140, 58, 0.3);
-      }
+    .env-badge__icon {
+      display: none;
+    }
+
+    &--dev {
+      border-color: rgba(var(--hue-indigo-rgb), 0.6);
+      color: var(--hue-indigo-text);
+      background: transparent;
+    }
+
+    &--prod {
+      border-color: var(--seal);
+      color: var(--accent-contrast);
+      background: var(--seal);
     }
   }
 </style>

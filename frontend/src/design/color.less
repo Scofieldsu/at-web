@@ -1,11 +1,7 @@
+// 文字 / 边框 / 组件底色等变量（--text-color、--border-color、--component-background-color、
+// --app-content-background-color）由 design/themes 按主题提供
 html {
-  // text
-  --text-color: rgba(0 0 0 / 85%);
-
-  // border
-  --border-color: #eee;
-
-  // header
+  // header（运行时由 logics/theme/updateBackground.ts 按主题写入）
   --header-bg-color: #394664;
   --header-bg-hover-color: #273352;
   --header-active-menu-bg-color: #273352;
@@ -15,29 +11,11 @@ html {
   --sider-dark-darken-bg-color: #273352;
   --sider-dark-lighten-bg-color: #273352;
 
-  // component
-  --component-background-color: #fff;
-
-  // app
-  --app-content-background-color: #fafafa;
-
   // custom color example
   --custom-example-color: #ff4d4f;
 
   // dark theme
   &[data-theme='dark'] {
-    // text
-    --text-color: #c9d1d9;
-
-    // border
-    --border-color: #303030;
-
-    // component
-    --component-background-color: #151515;
-
-    // app
-    --app-content-background-color: #1e1e1e;
-
     // custom color example
     --custom-example-color: #55d187;
   }
@@ -45,7 +23,7 @@ html {
 
 @white: #fff;
 
-@content-bg: #f4f7f9;
+@content-bg: var(--bg-page);
 
 @border-color-base: var(--border-color);
 
@@ -91,9 +69,9 @@ html {
 // =================================
 @header-dark-bg-color: var(--header-bg-color);
 @header-dark-bg-hover-color: var(--header-bg-hover-color);
-@header-light-bg-hover-color: #f6f6f6;
-@header-light-desc-color: #7c8087;
-@header-light-bottom-border-color: #eee;
+@header-light-bg-hover-color: var(--header-hover-bg);
+@header-light-desc-color: var(--header-text-muted);
+@header-light-bottom-border-color: var(--header-border);
 // top-menu
 @top-menu-active-bg-color: var(--header-active-menu-bg-color);
 

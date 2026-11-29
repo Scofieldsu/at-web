@@ -13,4 +13,6 @@ export const ErrorAction = createAsyncComponent(() => import('./ErrorAction.vue'
 
 export const EnvBadge = createAsyncComponent(() => import('./EnvBadge.vue'));
 
+export const FaultIndicator = createAsyncComponent(() => import('./FaultIndicator.vue'));
+
 export { FullScreen };

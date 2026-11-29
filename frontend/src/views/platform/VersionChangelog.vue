@@ -114,16 +114,16 @@ const converter = new Showdown.Converter({
   simpleLineBreaks: true, // \n 转 <br>
 });
 
-// 平台配色与测试参数页/总览徽标一致（A #e5484d / B #0090ff / C #f76b15 / D #30a46c）
+// 平台配色与测试参数页/总览徽标一致（A 红 / B 蓝 / C 橙 / D 绿，取主题色相令牌）
 const PLATFORM_COLORS: Record<string, string> = {
-  platform_a: '#e5484d',
-  platform_b: '#0090ff',
-  platform_c: '#f76b15',
-  platform_d: '#30a46c',
+  platform_a: 'var(--hue-red-text)',
+  platform_b: 'var(--hue-blue-text)',
+  platform_c: 'var(--hue-orange-text)',
+  platform_d: 'var(--hue-green-text)',
 };
 
 function platformColor(key: string): string {
-  return PLATFORM_COLORS[key] || 'var(--vben-primary)';
+  return PLATFORM_COLORS[key] || 'var(--accent)';
 }
 
 // 响应式数据
@@ -240,7 +240,7 @@ onMounted(async () => {
 .platform-title {
   font-size: 18px;
   font-weight: 600;
-  color: #262626;
+  color: var(--text-primary);
 }
 
 .loading-container {
@@ -273,22 +273,22 @@ onMounted(async () => {
 }
 
 .date-text {
-  /* 时间统一青色（系统 tint-cyan 色值），与版本色（靛蓝）区分，且不占用平台色 */
+  /* 时间统一青色（tint-cyan 色相），与版本色（靛蓝）区分，且不占用平台色 */
   font-size: 13px;
   font-weight: 600;
-  color: #06b6d4;
+  color: var(--hue-cyan-text);
 }
 
 .content-wrapper {
   line-height: 1.7;
-  color: #595959;
+  color: var(--text-secondary);
 }
 
 .content-preview {
   cursor: pointer;
 
   &:hover {
-    color: #262626;
+    color: var(--text-primary);
   }
 }
 
@@ -296,13 +296,13 @@ onMounted(async () => {
 .collapse-link {
   display: inline-block;
   margin-left: 8px;
-  color: #1890ff;
+  color: var(--hue-blue-text);
   font-size: 13px;
   cursor: pointer;
   user-select: none;
 
   &:hover {
-    color: #40a9ff;
+    color: var(--hue-blue);
   }
 }
 

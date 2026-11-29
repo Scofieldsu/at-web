@@ -1,26 +1,12 @@
 <template>
   <div class="control-tab">
-    <!-- 设备选择器 -->
-    <div class="device-switcher">
-      <span class="switcher-label">当前操作设备：</span>
-      <a-radio-group
-        :value="activeDevice"
-        button-style="solid"
-        @change="(e) => $emit('update:activeDevice', e.target.value)"
-      >
-        <a-radio-button :value="1" :disabled="!online1">
-          设备 1 {{ online1 ? '✓' : '✗' }}
-        </a-radio-button>
-        <a-radio-button :value="2" :disabled="!online2">
-          设备 2 {{ online2 ? '✓' : '✗' }}
-        </a-radio-button>
-      </a-radio-group>
-    </div>
-
-    <a-row :gutter="[16, 16]">
-      <!-- 左列：镜像设置 + 抖音快捷 -->
-      <a-col :span="12">
-        <a-card title="🎨 镜像设置" size="small" :bordered="false" class="setting-card">
+    <div class="ctl-grid">
+      <!-- 左列：镜像设置 + 演示 App 快捷 -->
+      <div class="ctl-col">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-indigo"><DesktopOutlined />镜像设置</span>
+          </template>
           <a-form layout="vertical" size="small">
             <a-form-item label="缩放比例" style="margin-bottom: 16px">
               <a-slider
@@ -51,16 +37,19 @@
                 :checked="autoRefresh"
                 @change="(e) => $emit('update:autoRefresh', e.target.checked)"
               >
-                🔄 自动刷新
+                自动刷新
               </a-checkbox>
             </a-form-item>
           </a-form>
         </a-card>
 
-        <a-card title="🚀 抖音快捷操作" size="small" :bordered="false" class="setting-card" style="margin-top: 16px">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-purple"><ThunderboltOutlined />{{ DEMO_APP.label }} 快捷操作</span>
+          </template>
           <a-space direction="vertical" style="width: 100%" size="middle">
             <a-button type="primary" :loading="launching" :disabled="!currentOnline" @click="launchApp" style="width: 100%; max-width: 280px">
-              启动抖音极速版
+              启动{{ DEMO_APP.label }}
             </a-button>
 
             <a-divider style="margin: 8px 0">混淆 ID 查找器</a-divider>
@@ -100,7 +89,7 @@
                 <a-collapse-panel
                   v-for="(list, kind) in results"
                   :key="kind"
-                  :header="getKindLabel(kind)"
+                  :header="getKindLabel(String(kind))"
                 >
                   <a-list v-if="list.length" size="small" :data-source="list">
                     <template #renderItem="{ item }">
@@ -131,69 +120,70 @@
             </div>
           </a-space>
         </a-card>
-      </a-col>
+      </div>
 
       <!-- 右列：设备操作 -->
-      <a-col :span="12">
-        <a-card title="⌨️ 物理按键" size="small" :bordered="false" class="control-card">
-          <a-space wrap :size="[12, 12]">
-            <a-button @click="press('home')" :disabled="!currentOnline" class="key-home">
+      <div class="ctl-col">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-blue"><ControlOutlined />物理按键</span>
+          </template>
+          <div class="key-grid">
+            <a-button @click="press('home')" :disabled="!currentOnline">
               <template #icon><HomeOutlined /></template>
               Home
             </a-button>
-            <a-button @click="press('back')" :disabled="!currentOnline" class="key-back">
+            <a-button @click="press('back')" :disabled="!currentOnline">
               <template #icon><RollbackOutlined /></template>
               Back
             </a-button>
-            <a-button @click="press('recent')" :disabled="!currentOnline" class="key-recent">
+            <a-button @click="press('recent')" :disabled="!currentOnline">
               <template #icon><AppstoreOutlined /></template>
               Recent
             </a-button>
-            <a-button @click="press('volume_up')" :disabled="!currentOnline" class="key-volume-up">
+            <a-button @click="press('volume_up')" :disabled="!currentOnline">
               <template #icon><SoundOutlined /></template>
               音量+
             </a-button>
-            <a-button @click="press('volume_down')" :disabled="!currentOnline" class="key-volume-down">
+            <a-button @click="press('volume_down')" :disabled="!currentOnline">
               <template #icon><SoundOutlined /></template>
               音量-
             </a-button>
-            <a-button @click="press('power')" :disabled="!currentOnline" class="key-power">
+            <a-button @click="press('power')" :disabled="!currentOnline">
               <template #icon><PoweroffOutlined /></template>
               电源
             </a-button>
-          </a-space>
+          </div>
         </a-card>
 
-        <a-card title="👆 滑动手势" size="small" :bordered="false" class="control-card" style="margin-top: 16px">
-          <a-row :gutter="[12, 12]">
-            <a-col :span="12">
-              <a-button block @click="swipe('up')" :disabled="!currentOnline" size="large" class="swipe-up">
-                <template #icon><ArrowUpOutlined /></template>
-                上滑
-              </a-button>
-            </a-col>
-            <a-col :span="12">
-              <a-button block @click="swipe('down')" :disabled="!currentOnline" size="large" class="swipe-down">
-                <template #icon><ArrowDownOutlined /></template>
-                下滑
-              </a-button>
-            </a-col>
-            <a-col :span="12">
-              <a-button block @click="swipe('left')" :disabled="!currentOnline" size="large" class="swipe-left">
-                <template #icon><ArrowLeftOutlined /></template>
-                左滑
-              </a-button>
-            </a-col>
-            <a-col :span="12">
-              <a-button block @click="swipe('right')" :disabled="!currentOnline" size="large" class="swipe-right">
-                <template #icon><ArrowRightOutlined /></template>
-                右滑
-              </a-button>
-            </a-col>
-          </a-row>
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-cyan"><DragOutlined />滑动手势</span>
+          </template>
+          <div class="swipe-grid">
+            <a-button block @click="swipe('up')" :disabled="!currentOnline">
+              <template #icon><ArrowUpOutlined /></template>
+              上滑
+            </a-button>
+            <a-button block @click="swipe('down')" :disabled="!currentOnline">
+              <template #icon><ArrowDownOutlined /></template>
+              下滑
+            </a-button>
+            <a-button block @click="swipe('left')" :disabled="!currentOnline">
+              <template #icon><ArrowLeftOutlined /></template>
+              左滑
+            </a-button>
+            <a-button block @click="swipe('right')" :disabled="!currentOnline">
+              <template #icon><ArrowRightOutlined /></template>
+              右滑
+            </a-button>
+          </div>
         </a-card>
 
-        <a-card title="✏️ 文本输入" size="small" :bordered="false" class="control-card" style="margin-top: 16px">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-green"><EditOutlined />文本输入</span>
+          </template>
           <a-input-search
             v-model:value="inputText"
             placeholder="输入文本"
@@ -203,14 +193,17 @@
           />
         </a-card>
 
-        <a-card title="📦 App 管理" size="small" :bordered="false" class="control-card" style="margin-top: 16px">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-orange"><AppstoreAddOutlined />App 管理</span>
+          </template>
           <a-input
             v-model:value="packageName"
-            placeholder="com.ss.android.ugc.aweme.lite"
+            :placeholder="DEMO_APP.package"
             style="margin-bottom: 12px"
             :disabled="!currentOnline"
           />
-          <a-space :size="12">
+          <a-space :size="8">
             <a-button type="primary" :disabled="!packageName || !currentOnline" @click="startApp">
               <template #icon><PlayCircleOutlined /></template>
               启动
@@ -221,8 +214,8 @@
             </a-button>
           </a-space>
         </a-card>
-      </a-col>
-    </a-row>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -233,16 +226,23 @@ import {
   HomeOutlined,
   RollbackOutlined,
   AppstoreOutlined,
+  AppstoreAddOutlined,
   SoundOutlined,
   PoweroffOutlined,
   ArrowUpOutlined,
   ArrowDownOutlined,
   ArrowLeftOutlined,
   ArrowRightOutlined,
+  ControlOutlined,
+  DesktopOutlined,
+  DragOutlined,
+  EditOutlined,
   SearchOutlined,
   PlayCircleOutlined,
   StopOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons-vue';
+import { DEMO_APP } from '../demo/layout';
 import { useAndroidDemo } from '../demo/store';
 
 const props = defineProps<{
@@ -270,7 +270,7 @@ const emit = defineEmits<{
 const demo = useAndroidDemo();
 
 const inputText = ref('');
-const packageName = ref('com.ss.android.ugc.aweme.lite');
+const packageName = ref(DEMO_APP.package);
 const findKind = ref('all');
 const finding = ref(false);
 const launching = ref(false);
@@ -296,12 +296,27 @@ function swipe(dir: string) {
   if (!currentOnline.value) return;
   const w = currentInfo.value?.width || 1080;
   const h = currentInfo.value?.height || 2400;
-  let x1 = w / 2, y1 = h / 2, x2 = w / 2, y2 = h / 2;
+  let x1 = w / 2,
+    y1 = h / 2,
+    x2 = w / 2,
+    y2 = h / 2;
   switch (dir) {
-    case 'up': y1 = h * 0.8; y2 = h * 0.2; break;
-    case 'down': y1 = h * 0.2; y2 = h * 0.8; break;
-    case 'left': x1 = w * 0.8; x2 = w * 0.2; break;
-    case 'right': x1 = w * 0.2; x2 = w * 0.8; break;
+    case 'up':
+      y1 = h * 0.8;
+      y2 = h * 0.2;
+      break;
+    case 'down':
+      y1 = h * 0.2;
+      y2 = h * 0.8;
+      break;
+    case 'left':
+      x1 = w * 0.8;
+      x2 = w * 0.2;
+      break;
+    case 'right':
+      x1 = w * 0.2;
+      x2 = w * 0.8;
+      break;
   }
   demo.swipe(currentDevice.value, x1, y1, x2, y2);
   message.success(`已滑动: ${dir}（演示）`);
@@ -333,7 +348,7 @@ function stopApp() {
 }
 
 function launchApp() {
-  packageName.value = 'com.ss.android.ugc.aweme.lite';
+  packageName.value = DEMO_APP.package;
   launching.value = true;
   window.setTimeout(() => {
     startApp();
@@ -352,7 +367,7 @@ function handleFind() {
   }, 500);
 }
 
-function getKindLabel(kind: any): string {
+function getKindLabel(kind: string): string {
   const map: Record<string, string> = {
     album_tab: '相册 Tab',
     album_circle: '圆圈选择器',
@@ -374,180 +389,41 @@ function getConfidenceColor(c: string): string {
 
 <style scoped lang="less">
 .control-tab {
-  padding: 20px;
+  padding: 16px;
 }
 
-.device-switcher {
+/* 按标签区实际宽度自动排成一列或两列（单屏时更宽） */
+.ctl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.ctl-col {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
-  border-radius: 8px;
-  border-left: 4px solid #2196f3;
-
-  .switcher-label {
-    font-weight: 500;
-    color: #1976d2;
-  }
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
-.setting-card,
-.control-card {
-  border: 1px solid #e8e8e8;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+.key-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
 
-  :deep(.ant-card-head) {
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-    border-bottom: 2px solid #1890ff;
-    min-height: 42px;
-    padding: 0 16px;
-
-    .ant-card-head-title {
-      font-weight: 600;
-      font-size: 14px;
-      padding: 10px 0;
-    }
-  }
-
-  :deep(.ant-card-body) {
-    padding: 16px;
-  }
+.swipe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .find-results {
   max-height: 320px;
   overflow: auto;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--border-light);
   border-radius: 6px;
   padding: 8px;
-}
-
-/* 物理按键颜色 - 柔和浅色系 */
-.key-home {
-  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
-  color: #1976d2;
-  border: 1px solid #90caf9;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #bbdefb 0%, #e3f2fd 100%);
-    color: #1565c0;
-    border-color: #64b5f6;
-  }
-}
-
-.key-back {
-  background: linear-gradient(135deg, #f3e5f5 0%, #e1bee7 100%);
-  color: #7b1fa2;
-  border: 1px solid #ce93d8;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #e1bee7 0%, #f3e5f5 100%);
-    color: #6a1b9a;
-    border-color: #ba68c8;
-  }
-}
-
-.key-recent {
-  background: linear-gradient(135deg, #e0f2f1 0%, #b2dfdb 100%);
-  color: #00796b;
-  border: 1px solid #80cbc4;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #b2dfdb 0%, #e0f2f1 100%);
-    color: #00695c;
-    border-color: #4db6ac;
-  }
-}
-
-.key-volume-up {
-  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
-  color: #388e3c;
-  border: 1px solid #a5d6a7;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #c8e6c9 0%, #e8f5e9 100%);
-    color: #2e7d32;
-    border-color: #81c784;
-  }
-}
-
-.key-volume-down {
-  background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%);
-  color: #f57c00;
-  border: 1px solid #ffcc80;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #ffe0b2 0%, #fff3e0 100%);
-    color: #ef6c00;
-    border-color: #ffb74d;
-  }
-}
-
-.key-power {
-  background: linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%);
-  color: #c2185b;
-  border: 1px solid #f48fb1;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #f8bbd0 0%, #fce4ec 100%);
-    color: #ad1457;
-    border-color: #f06292;
-  }
-}
-
-/* 滑动手势颜色 - 与物理按键同一套浅色规范 */
-.swipe-up {
-  background: linear-gradient(135deg, #e8eaf6 0%, #c5cae9 100%);
-  color: #3949ab;
-  border: 1px solid #9fa8da;
-  font-weight: 500;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #c5cae9 0%, #e8eaf6 100%);
-    color: #303f9f;
-    border-color: #7986cb;
-  }
-}
-
-.swipe-down {
-  background: linear-gradient(135deg, #e1f5fe 0%, #b3e5fc 100%);
-  color: #0277bd;
-  border: 1px solid #81d4fa;
-  font-weight: 500;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #b3e5fc 0%, #e1f5fe 100%);
-    color: #01579b;
-    border-color: #4fc3f7;
-  }
-}
-
-.swipe-left {
-  background: linear-gradient(135deg, #f1f8e9 0%, #dcedc8 100%);
-  color: #558b2f;
-  border: 1px solid #c5e1a5;
-  font-weight: 500;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #dcedc8 0%, #f1f8e9 100%);
-    color: #33691e;
-    border-color: #aed581;
-  }
-}
-
-.swipe-right {
-  background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%);
-  color: #ff8f00;
-  border: 1px solid #ffe082;
-  font-weight: 500;
-
-  &:hover:not(:disabled) {
-    background: linear-gradient(135deg, #ffecb3 0%, #fff8e1 100%);
-    color: #ef6c00;
-    border-color: #ffd54f;
-  }
 }
 </style>

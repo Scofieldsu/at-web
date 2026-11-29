@@ -11,6 +11,22 @@
     <title><%= VITE_GLOB_APP_TITLE %></title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" />
+    <script>
+      // 首帧前写入主题标记，避免曜石/水墨主题刷新时先闪一下亮色（与 settings/themeSetting.ts 对应）
+      (function () {
+        var legacy = { light: 'sky', dark: 'obsidian', mono: 'ink' };
+        var themes = ['sky', 'obsidian', 'ink', 'crimson'];
+        var saved = null;
+        try {
+          saved = localStorage.getItem('__APP__THEME__MODE__');
+        } catch (e) {}
+        var theme = legacy[saved] || saved;
+        if (themes.indexOf(theme) < 0) theme = 'sky';
+        var root = document.documentElement;
+        root.setAttribute('data-app-theme', theme);
+        root.setAttribute('data-theme', theme === 'obsidian' ? 'dark' : 'light');
+      })();
+    </script>
   </head>
   <body>
     <div id="app">

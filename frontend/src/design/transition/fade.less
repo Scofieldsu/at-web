@@ -1,3 +1,15 @@
+/* page-fade：页面默认过渡。只有进入动画，离开立即完成，out-in 不会等两段 */
+.page-fade-enter-active {
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+}
+
+.page-fade-enter-from {
+  transform: translateY(4px);
+  opacity: 0;
+}
+
 .fade-transition {
   &-enter-active,
   &-leave-active {

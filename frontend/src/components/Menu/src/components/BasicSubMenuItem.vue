@@ -4,14 +4,23 @@
     v-if="menuHasChildren(item) && getShowMenu"
     :class="[theme]"
     :key="`submenu-${item.path}`"
-    popupClassName="app-top-menu-popup"
+    :popupClassName="getPopupClass"
   >
     <template #title>
       <MenuItemContent v-bind="$props" :item="item" />
     </template>
 
-    <template v-for="childrenItem in item.children || []" :key="childrenItem.path">
-      <BasicSubMenuItem v-bind="$props" :item="childrenItem" />
+    <template v-for="group in childGroups" :key="group.title || group.items[0].path">
+      <Menu.ItemGroup v-if="group.title" :title="group.title">
+        <template v-for="childrenItem in group.items" :key="childrenItem.path">
+          <BasicSubMenuItem v-bind="$props" :item="childrenItem" />
+        </template>
+      </Menu.ItemGroup>
+      <template v-else>
+        <template v-for="childrenItem in group.items" :key="childrenItem.path">
+          <BasicSubMenuItem v-bind="$props" :item="childrenItem" />
+        </template>
+      </template>
     </template>
   </Menu.SubMenu>
 </template>
@@ -28,6 +37,27 @@
   const props = defineProps(itemProps);
 
   const getShowMenu = computed(() => !props.item.meta?.hideMenu);
+
+  const getPopupClass = computed(() => {
+    const color = props.item.meta?.color;
+    return color && /^[a-z]+$/.test(color)
+      ? `app-top-menu-popup menu-popup--${color}`
+      : 'app-top-menu-popup';
+  });
+
+  // 相邻且 meta.group 相同的子项归为一组；没有 group 的子项不加分组标题
+  const childGroups = computed(() => {
+    const groups: { title: string; items: MenuType[] }[] = [];
+    for (const child of props.item.children || []) {
+      if (child.meta?.hideMenu) continue;
+      const title = child.meta?.group || '';
+      const last = groups[groups.length - 1];
+      if (last && last.title === title) last.items.push(child);
+      else groups.push({ title, items: [child] });
+    }
+    return groups;
+  });
+
   function menuHasChildren(menuTreeItem: MenuType): boolean {
     return (
       !menuTreeItem.meta?.hideChildrenInMenu &&

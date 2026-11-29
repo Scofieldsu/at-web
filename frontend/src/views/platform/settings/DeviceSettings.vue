@@ -10,14 +10,24 @@
       <p>提示：设备地址格式为 <code>IP:端口</code>，如 <code>192.168.1.100:5555</code></p>
     </HelpPanel>
 
+    <div class="status-bar">
+      <span class="stat">设备 {{ form.devices.length }} 台，启用 {{ enabledCount }} 台</span>
+      <span class="stat">
+        <span class="dot" :class="defaultDevice ? 'ok' : 'warn'" />默认设备
+        <span v-if="defaultDevice" class="mono small">{{ defaultDevice.name }}</span>
+        <span v-else class="warn-text">未设置</span>
+      </span>
+      <span class="stat">服务地址已填 {{ filledServices }}/4</span>
+      <span v-if="dirty" class="stat warn-text">有未保存的修改</span>
+      <span class="grow" />
+      <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
+        <SaveOutlined />保存
+      </a-button>
+    </div>
+
     <a-card class="theme-card">
       <template #title>
-        <div class="hdr">
-          <span class="sec-title tint-green"><DatabaseOutlined />测试设备</span>
-          <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
-            保存
-          </a-button>
-        </div>
+        <span class="sec-title tint-green"><DatabaseOutlined />测试设备</span>
       </template>
 
       <a-alert v-if="isReadOnly" type="warning" show-icon message="当前为只读模式，无法修改配置" class="mb-3" />
@@ -58,11 +68,13 @@
                 <a-switch v-model:checked="record.enabled" size="small" :disabled="isReadOnly" />
               </template>
               <template v-else-if="column.key === 'action'">
-                <a-button size="small" danger :disabled="isReadOnly" @click="removeDevice(index)">删除</a-button>
+                <a-button size="small" class="btn-soft-red" :disabled="isReadOnly" @click="removeDevice(index)">
+                  删除
+                </a-button>
               </template>
             </template>
           </a-table>
-          <a-button class="mt-2" size="small" :disabled="isReadOnly" @click="addDevice">
+          <a-button class="mt-2 btn-soft-blue" size="small" :disabled="isReadOnly" @click="addDevice">
             <PlusOutlined />添加设备
           </a-button>
         </a-form-item>
@@ -71,9 +83,7 @@
 
     <a-card class="theme-card mt-3">
       <template #title>
-        <div class="hdr">
-          <span class="sec-title tint-blue"><ApiOutlined />依赖服务</span>
-        </div>
+        <span class="sec-title tint-blue"><ApiOutlined />依赖服务</span>
       </template>
 
       <a-form layout="vertical" class="compact-form service-grid">
@@ -96,9 +106,9 @@
 </template>
 
 <script lang="ts" setup>
-  import { reactive, ref } from 'vue';
+  import { computed, reactive, ref } from 'vue';
   import { message } from 'ant-design-vue';
-  import { ApiOutlined, DatabaseOutlined, PlusOutlined } from '@ant-design/icons-vue';
+  import { ApiOutlined, DatabaseOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons-vue';
   import HelpPanel from './components/HelpPanel.vue';
   import { useSettingsPermission } from './lib/permissions';
   import { validateDevices } from './lib/validators';
@@ -132,6 +142,11 @@
   const originalData = ref('');
 
   const form = reactive<FormData>(loadSettings());
+
+  const enabledCount = computed(() => form.devices.filter((d) => d.enabled).length);
+  const defaultDevice = computed(() => form.devices.find((d) => d.id === form.defaultDevice));
+  const filledServices = computed(() => Object.values(form.services).filter((v) => !!v).length);
+  const dirty = computed(() => JSON.stringify(form) !== originalData.value);
 
   function loadSettings(): FormData {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -216,13 +231,11 @@
 </script>
 
 <style lang="less" scoped>
-  .device-settings {
-    .hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
+  @import './layout.less';
 
+  .outline-buttons();
+
+  .device-settings {
     .compact-form {
       :deep(.ant-form-item) {
         margin-bottom: 12px;
@@ -233,12 +246,6 @@
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 0 16px;
-    }
-
-    .hint {
-      margin-top: 8px;
-      font-size: 12px;
-      color: var(--vben-text-tertiary);
     }
   }
 </style>

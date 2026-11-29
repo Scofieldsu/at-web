@@ -6,14 +6,21 @@
  *  2. tree.ts        — 序列化成 uiautomator2 风格的 UI 层级树（元素查看器用）；
  *  3. hit-test       — 点击镜像画面时，按 bounds 反查命中的元素并触发其 action。
  *
- * 覆盖两个页面（与 RPA 驱动的真实流程一致：首页 → ＋ → 相册选择页）：
- *  - home  抖音极速版信息流（状态栏 / 搜索 / 视频卡片 / 底部导航）
+ * 覆盖两个页面（与客户端自动化的典型流程一致：首页 → ＋ → 相册选择页）：
+ *  - home  演示 App 信息流（状态栏 / 搜索 / 视频卡片 / 底部导航）
  *  - album 相册选择页（全部·图片·视频 Tab / 缩略图网格 / 圆圈选择器 / 发送按钮）
  *
  * bounds 使用「设备像素」，因此 1080×2400 与 1200×2670 两台设备的元素
  * 坐标都按各自分辨率换算，版式一致 —— 正好演示「坐标按分辨率兜底」。
  */
 import type { DemoDevice } from './devices';
+
+/** 演示 App（虚构包名） */
+export const DEMO_APP = {
+  package: 'com.example.demoapp',
+  activity: '.ui.MainActivity',
+  label: '演示 App',
+};
 
 export type PageId = 'home' | 'album';
 export type AlbumTab = 'all' | 'pics' | 'vids';
@@ -247,7 +254,7 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
     action: 'back',
   });
 
-  // 顶部 Tab：全部 / 图片 / 视频（混淆 id :id/dr8）
+  // 顶部 Tab：全部 / 图片 / 视频（混淆 id :id/k3t）
   const tabDefs: { id: AlbumTab; label: string }[] = [
     { id: 'all', label: '全部' },
     { id: 'pics', label: '图片' },
@@ -257,7 +264,7 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
     els.push({
       key: `tab_${t.id}`,
       cls: 'android.widget.RadioButton',
-      id: ':id/dr8',
+      id: ':id/k3t',
       text: t.label,
       bounds: frac(w, h, i / 3, 0.09, (i + 1) / 3, 0.14),
       kind: 'tab',
@@ -270,7 +277,7 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
     });
   });
 
-  // 缩略图网格：3 列 × 2 行方形格子（root_view）+ 右上角圆圈选择器 :id/dsb
+  // 缩略图网格：3 列 × 2 行方形格子（root_view）+ 右上角圆圈选择器 :id/q7c
   // 用 px 计算保证格子是正方形（宽 = 高），不随屏幕比例拉伸
   const pad = Math.round(w * 0.02);
   const gap = Math.round(w * 0.012);
@@ -311,7 +318,7 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
     els.push({
       key: `c_${i}`,
       cls: 'android.widget.CheckBox',
-      id: ':id/dsb',
+      id: ':id/q7c',
       desc: `选择${isVideo ? '视频' : '图片'}${i + 1}`,
       text: isChecked ? '✓' : '',
       bounds: [gx2 - d - Math.round(d * 0.2), gy1 + Math.round(d * 0.2), gx2 - Math.round(d * 0.2), gy1 + Math.round(d * 1.2)],
@@ -329,7 +336,7 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
     });
   }
 
-  // 底部：已选计数 + 发送按钮 :id/duf
+  // 底部：已选计数 + 发送按钮 :id/w2s
   els.push({
     key: 'album_count',
     cls: 'android.widget.TextView',
@@ -342,7 +349,7 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
   els.push({
     key: 'album_send',
     cls: 'android.widget.Button',
-    id: ':id/duf',
+    id: ':id/w2s',
     text: '发送',
     bounds: frac(w, h, 0.62, 0.882, 0.955, 0.972),
     kind: 'send',
@@ -356,6 +363,11 @@ function buildAlbum(state: PageState, dev: DemoDevice): DemoElement[] {
   });
 
   return els;
+}
+
+/** 页面底色：信息流为深色，相册选择页为浅色 */
+export function screenBackground(state: PageState): string {
+  return state.page === 'home' ? '#000000' : '#ffffff';
 }
 
 /** 依据状态构建当前页面的元素列表 */

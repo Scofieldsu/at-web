@@ -23,6 +23,8 @@ export interface InterceptStatus {
   running: boolean;
   control: InterceptControl | null;
   pid?: number;
+  /** 本次拦截已运行秒数，未运行为 null */
+  elapsed_seconds?: number | null;
   target: InterceptTarget;
   system_proxy: { enabled: boolean; server: string; bypass_active: boolean } | null;
   external_capture: { active: boolean; port?: number } | null;

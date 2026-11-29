@@ -8,10 +8,18 @@ export enum ContentEnum {
   FIXED = 'fixed',
 }
 
-// menu theme enum
+// menu theme enum：明暗基调，驱动 data-theme、antd 算法和第三方组件（编辑器、图表）的深浅
 export enum ThemeEnum {
   DARK = 'dark',
   LIGHT = 'light',
+}
+
+// 界面主题：一套完整的视觉方案，各自对应一个明暗基调（见 settings/themeSetting.ts）
+export enum AppThemeEnum {
+  SKY = 'sky',
+  OBSIDIAN = 'obsidian',
+  INK = 'ink',
+  CRIMSON = 'crimson',
 }
 
 export enum SettingButtonPositionEnum {
@@ -43,6 +51,7 @@ export enum PermissionModeEnum {
 // Route switching animation
 // 路由切换动画
 export enum RouterTransitionEnum {
+  PAGE_FADE = 'page-fade',
   ZOOM_FADE = 'zoom-fade',
   ZOOM_OUT = 'zoom-out',
   FADE_SIDE = 'fade-slide',

@@ -5,7 +5,8 @@ import { REDIRECT_NAME, LAYOUT, EXCEPTION_COMPONENT, PAGE_NOT_FOUND_NAME } from 
 // 404 on a page
 export const PAGE_NOT_FOUND_ROUTE: AppRouteRecordRaw = {
   path: '/:path(.*)*',
-  name: PAGE_NOT_FOUND_NAME,
+  // 新版 vue-router 的开发构建禁止子路由与祖先同名（启动即抛错白屏）；匹配到的 404 是下面的子路由
+  name: `${PAGE_NOT_FOUND_NAME}Layout`,
   component: LAYOUT,
   meta: {
     title: 'ErrorPage',

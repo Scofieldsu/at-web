@@ -1,177 +1,386 @@
 <template>
   <div class="page">
-    <!-- 选择栏 -->
     <a-card class="theme-card">
       <div class="toolbar">
         <span class="label">平台</span>
-        <a-select v-model:value="platform" placeholder="选择平台" style="width: 160px" @change="onPlatformChange">
-          <a-select-option v-for="p in platforms" :key="p" :value="p">{{ platformLabel(p) }}</a-select-option>
+        <a-select v-model:value="platform" placeholder="选择平台" class="sel-pf" @change="onPlatformChange">
+          <a-select-option v-for="p in platforms" :key="p" :value="p">
+            <span class="pf-tag" :class="`pf-${p}`">{{ platformName(p) }}</span>
+          </a-select-option>
         </a-select>
-
-        <a-divider type="vertical" />
 
         <span class="label">版本</span>
         <a-select
           v-model:value="version"
           placeholder="选择版本"
-          style="width: 200px"
+          class="sel-ver"
           :disabled="!platform"
+          show-search
           @change="onVersionChange"
         >
-          <a-select-option v-for="v in versions" :key="v.version" :value="v.version">{{ v.version }}</a-select-option>
+          <a-select-option v-for="v in versions" :key="v.version" :value="v.version">
+            <span class="ver-opt">
+              <span>{{ v.version }}</span>
+              <span class="muted small">{{ v.updated_at ? fmtTime(v.updated_at).slice(5, 16) : '' }}</span>
+            </span>
+          </a-select-option>
         </a-select>
+        <a-button :disabled="!platform" :loading="loadingCases" @click="refreshAll">刷新</a-button>
 
-        <a-button :disabled="!platform" @click="loadVersions" style="margin-left: 8px">刷新</a-button>
+        <a-divider type="vertical" />
+
+        <span class="label"><SwapOutlined /> 版本对比</span>
+        <a-select
+          v-model:value="compareVersion"
+          allow-clear
+          show-search
+          placeholder="选一个版本对比"
+          class="sel-ver"
+          :disabled="!version || compareOptions.length === 0"
+          @change="onCompareChange"
+        >
+          <a-select-option v-for="v in compareOptions" :key="v.version" :value="v.version">{{ v.version }}</a-select-option>
+        </a-select>
+        <a v-if="!compareVersion && prevVersion" class="small" @click="compareWith(prevVersion)">
+          对比上一版本 {{ prevVersion }}
+        </a>
       </div>
     </a-card>
 
-    <!-- 用例表格 -->
-    <a-card v-if="version" class="theme-card grow">
-      <template #title>
-        <div class="hdr">
-          <span class="sec-title tint-purple"><HistoryOutlined />{{ platformLabel(platform) }} · {{ version }} · 共 {{ cases.length }} 条用例</span>
-        </div>
-      </template>
-
-      <a-table
-        :data-source="cases"
-        :columns="caseColumns"
-        :pagination="false"
-        row-key="case_name"
-        class="theme-table status-table"
-        :custom-row="caseRowEvents"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'execution_steps'">
-            <span v-if="record.execution_steps" class="step-cell" :title="record.execution_steps">
-              {{ firstLine(record.execution_steps) }}
-            </span>
-            <span v-else class="muted">—</span>
-          </template>
-          <template v-else-if="column.key === 'passed'">
-            <span :class="['status-badge', record.passed ? 'passed' : 'failed']">
-              {{ record.passed ? '通过' : '失败' }}
-            </span>
-          </template>
-          <template v-else-if="column.key === 'latest_passed_report'">
-            <a
-              v-if="record.latest_passed_report"
-              href="javascript:void(0)"
-              class="report-link"
-              @click.stop="openReport(record.latest_passed_report)"
-            >
-              {{ record.latest_passed_report }}
-            </a>
-            <span v-else class="muted">—</span>
-          </template>
-          <template v-else-if="column.key === 'latest_report'">
-            <a
-              v-if="record.latest_report"
-              href="javascript:void(0)"
-              class="report-link"
-              @click.stop="openReport(record.latest_report)"
-            >
-              {{ record.latest_report }}
-            </a>
-            <span v-else class="muted">—</span>
-          </template>
+    <template v-if="version">
+      <div class="status-bar">
+        <span class="stat"><span class="dot ok"></span>通过 <b>{{ stats.passed }}</b></span>
+        <span class="stat"><span class="dot bad"></span>失败 <b>{{ stats.failed }}</b></span>
+        <span class="stat"><span class="dot"></span>未测 <b>{{ stats.untested }}</b></span>
+        <span class="stat muted">共 {{ cases.length }} 条 · 通过率 {{ passRate }}</span>
+        <span v-if="currentMeta?.updated_at" class="stat muted">最近更新 {{ fmtTime(currentMeta.updated_at) }}</span>
+        <template v-if="compareVersion">
+          <span class="bar-sep"></span>
+          <a-checkable-tag
+            v-for="c in CHANGE_FILTERS"
+            :key="c.key"
+            :checked="changeFilter === c.key"
+            class="ct"
+            :class="`ct-${c.key}`"
+            @change="changeFilter = changeFilter === c.key ? '' : c.key"
+          >
+            {{ c.label }} <b>{{ changeCounts[c.key] }}</b>
+          </a-checkable-tag>
         </template>
-      </a-table>
-    </a-card>
+        <span class="grow"></span>
+        <a-checkbox v-model:checked="onlyFailed" :disabled="!stats.failed">仅看失败</a-checkbox>
+        <a-button
+          v-if="compareVersion"
+          size="small"
+          :disabled="!changeCounts.new_fail"
+          @click="rerun(newFailNodeids, `${version} 相比 ${compareVersion} 新增的失败用例`)"
+        >
+          <RedoOutlined />重跑新增失败
+        </a-button>
+        <a-button
+          size="small"
+          type="primary"
+          ghost
+          :disabled="!failedNodeids.length"
+          @click="rerun(failedNodeids, `${version} 的失败用例`)"
+        >
+          <RedoOutlined />重跑失败用例<span v-if="failedNodeids.length">（{{ failedNodeids.length }}）</span>
+        </a-button>
+      </div>
 
-    <!-- 未选择时的占位 -->
-    <div v-if="!version" class="muted pad" style="text-align: center; padding: 60px">
-      请先选择平台和版本查看记录
-    </div>
-  </div>
-
-  <!-- 报告详情抽屉（复用 TestReport 的查看逻辑） -->
-  <a-drawer v-model:open="detailVisible" :title="detailTitle" width="56%">
-    <template v-if="detail">
-      <a-descriptions :column="2" bordered size="small" style="margin-bottom: 16px">
-        <a-descriptions-item label="通过">{{ detail.summary?.passed || 0 }}</a-descriptions-item>
-        <a-descriptions-item label="失败">{{ detail.summary?.failed || 0 }}</a-descriptions-item>
-        <a-descriptions-item label="错误">{{ detail.summary?.error || 0 }}</a-descriptions-item>
-        <a-descriptions-item label="跳过">{{ detail.summary?.skipped || 0 }}</a-descriptions-item>
-        <a-descriptions-item label="总数">{{ detail.summary?.total || (detail.tests?.length ?? 0) }}</a-descriptions-item>
-        <a-descriptions-item label="总耗时(s)">{{ detail.duration ? detail.duration.toFixed(2) : '-' }}</a-descriptions-item>
-      </a-descriptions>
-
-      <a-table
-        :data-source="detail.tests || []"
-        :columns="detailColumns"
-        :pagination="false"
-        row-key="nodeid"
-        size="small"
-        class="theme-table"
-      >
-        <template #expandedRowRender="{ record }">
-          <pre v-if="record.message" class="fail-detail">{{ record.message }}</pre>
-          <span v-else class="muted" style="padding: 8px">无额外信息</span>
+      <a-card class="theme-card">
+        <template #title>
+          <span class="sec-title tint-purple">
+            <HistoryOutlined />{{ platformName(platform || '') }} · {{ version }}
+            <template v-if="compareVersion"> 对比 {{ compareVersion }}</template>
+            · 共 {{ shownRows.length }} 条用例
+          </span>
         </template>
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'outcome'">
-            <a-tag :color="outcomeTag(record.outcome)">{{ record.outcome }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'duration'">
-            {{ record.duration ? record.duration.toFixed(2) : '-' }}
-          </template>
+        <template #extra>
+          <a-input v-model:value="keyword" allow-clear size="small" placeholder="搜索用例名 / 模块" class="kw" />
         </template>
-      </a-table>
+
+        <a-table
+          v-if="!compareVersion"
+          :data-source="shownRows"
+          :columns="caseColumns"
+          :pagination="pagination"
+          :loading="loadingCases"
+          :row-key="keyOf"
+          class="theme-table status-table"
+          :custom-row="caseRowEvents"
+          :locale="{ emptyText: onlyFailed ? '没有失败用例' : '暂无用例记录' }"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'case_name'">
+              <span :title="record.nodeid || record.case_name">{{ record.case_name }}</span>
+            </template>
+            <template v-else-if="column.key === 'execution_steps'">
+              <span v-if="record.execution_steps" class="step-cell" :title="record.execution_steps">
+                {{ firstLine(record.execution_steps) }}
+              </span>
+              <span v-else class="muted">—</span>
+            </template>
+            <template v-else-if="column.key === 'passed'">
+              <span class="status-badge" :class="badgeCls(record)">{{ stateText(record) }}</span>
+            </template>
+            <template v-else-if="column.key === 'latest_passed_report' || column.key === 'latest_report'">
+              <a-tooltip v-if="record[column.key]" :title="record[column.key]">
+                <a class="report-link" @click.stop="openReport(record[column.key])">{{ reportTime(record[column.key]) }}</a>
+              </a-tooltip>
+              <span v-else class="muted">—</span>
+            </template>
+          </template>
+        </a-table>
+
+        <a-table
+          v-else
+          :data-source="shownRows"
+          :columns="compareColumns"
+          :pagination="pagination"
+          :loading="loadingCases || loadingCompare"
+          row-key="key"
+          class="theme-table status-table"
+          :custom-row="compareRowEvents"
+          :locale="{ emptyText: '没有符合条件的用例' }"
+        >
+          <template #headerCell="{ column }">
+            <template v-if="column.key === 'base'">基线 {{ compareVersion }}</template>
+            <template v-else-if="column.key === 'cur'">当前 {{ version }}</template>
+          </template>
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'case_name'">
+              <span :title="record.nodeid || record.case_name">{{ record.case_name }}</span>
+            </template>
+            <template v-else-if="column.key === 'base' || column.key === 'cur'">
+              <template v-if="record[column.key === 'base' ? 'b' : 'a']">
+                <span class="status-badge" :class="badgeCls(record[column.key === 'base' ? 'b' : 'a'])">
+                  {{ stateText(record[column.key === 'base' ? 'b' : 'a']) }}
+                </span>
+              </template>
+              <span v-else class="muted">未包含</span>
+            </template>
+            <template v-else-if="column.key === 'change'">
+              <a-tag v-if="CHANGE_TAG[record.change]" :color="CHANGE_TAG[record.change].color" class="m-0">
+                {{ CHANGE_TAG[record.change].text }}
+              </a-tag>
+              <span v-else class="muted">—</span>
+            </template>
+            <template v-else-if="column.key === 'report'">
+              <a-tooltip v-if="record.a?.latest_report" :title="record.a.latest_report">
+                <a class="report-link" @click.stop="openReport(record.a.latest_report)">
+                  {{ reportTime(record.a.latest_report) }}
+                </a>
+              </a-tooltip>
+              <span v-else class="muted">—</span>
+            </template>
+          </template>
+        </a-table>
+      </a-card>
     </template>
-    <div v-else class="muted pad">加载中…</div>
-  </a-drawer>
+
+    <div v-else-if="!loadingInit" class="muted empty">
+      {{ platforms.length ? '请先选择平台和版本查看记录' : '暂无版本测试记录（本机批量执行带版本号的用例后会自动记录）' }}
+    </div>
+
+    <a-drawer v-model:open="detailVisible" :title="detailTitle" width="60%">
+      <template #extra>
+        <a-button size="small" :disabled="!detailFile" @click="openInReport">
+          <FileTextOutlined />在测试报告中打开
+        </a-button>
+      </template>
+      <ReportDetail :detail="detail">
+        <template #actions>
+          <a-button
+            size="small"
+            type="primary"
+            ghost
+            :disabled="!detailFailed.length"
+            @click="rerun(detailFailed, `报告 ${detailFile} 的失败用例`)"
+          >
+            <RedoOutlined />重跑失败用例<span v-if="detailFailed.length">（{{ detailFailed.length }}）</span>
+          </a-button>
+        </template>
+      </ReportDetail>
+    </a-drawer>
+  </div>
 </template>
 
 <script lang="ts" setup>
   defineOptions({ name: 'VersionRecords' });
-  import { ref, onMounted } from 'vue';
-  import { HistoryOutlined } from '@ant-design/icons-vue';
+  import { ref, reactive, computed, onMounted, watch } from 'vue';
+  import { useRoute, useRouter } from 'vue-router';
+  import { HistoryOutlined, SwapOutlined, RedoOutlined, FileTextOutlined } from '@ant-design/icons-vue';
   import { message } from 'ant-design-vue';
   import http from '@/api/platform/http';
+  import ReportDetail from './components/ReportDetail.vue';
+  import { fetchReport, failedNodeids as reportFailed, rerunCases } from './components/reportDetail';
+  import type { ReportData } from './components/reportDetail';
+  import { PLATFORMS, platformName, fmtTime } from './settings/common';
 
-  const PLATFORM_LABELS: Record<string, string> = {
-    platform_a: '平台A',
-    platform_b: '平台B',
-    platform_c: '平台C',
-    platform_d: '平台D',
-  };
+  type CaseState = 'passed' | 'failed' | 'untested' | 'none';
+  type Change = 'new_fail' | 'fixed' | 'still_fail' | 'added' | 'removed' | 'same';
 
-  const platforms = ref<any[]>([]);
+  const route = useRoute();
+  const router = useRouter();
+
+  const platforms = ref<string[]>([]);
   const versions = ref<any[]>([]);
   const cases = ref<any[]>([]);
-  const platform = ref('');
-  const version = ref('');
+  const platform = ref<string>();
+  const version = ref<string>();
+  const compareVersion = ref<string>();
+  const compareCases = ref<any[]>([]);
+  const loadingInit = ref(true);
+  const loadingCases = ref(false);
+  const loadingCompare = ref(false);
+  const onlyFailed = ref(false);
+  const keyword = ref('');
+  const changeFilter = ref<'' | 'new_fail' | 'fixed' | 'still_fail' | 'changed'>('');
 
-  // 报告详情
-  const detailVisible = ref(false);
-  const detail = ref<any>(null);
-  const detailTitle = ref('');
+  const pagination = reactive({
+    current: 1,
+    pageSize: 50,
+    showSizeChanger: true,
+    pageSizeOptions: ['20', '50', '100', '200'],
+    size: 'small' as const,
+    showTotal: (total: number) => `共 ${total} 条`,
+    onChange: (page: number, size: number) => {
+      pagination.current = page;
+      pagination.pageSize = size;
+    },
+  });
 
   const caseColumns = [
-    { title: '用例名', dataIndex: 'case_name', key: 'case_name', ellipsis: true, minWidth: 180 },
-    { title: '所属模块', dataIndex: 'module', key: 'module', ellipsis: true, minWidth: 140 },
-    { title: '用例执行步骤', key: 'execution_steps', minWidth: 240 },
+    { title: '用例名', key: 'case_name', ellipsis: true, width: 260 },
+    { title: '所属模块', dataIndex: 'module', key: 'module', ellipsis: true, width: 180 },
+    { title: '用例执行步骤', key: 'execution_steps' },
     { title: '测试结果', key: 'passed', width: 110 },
-    { title: '通过的最新报告', key: 'latest_passed_report', minWidth: 200 },
-    { title: '最新报告', key: 'latest_report', minWidth: 180 },
+    { title: '通过的最新报告', key: 'latest_passed_report', width: 160 },
+    { title: '最新报告', key: 'latest_report', width: 160 },
   ];
 
-  const detailColumns = [
-    { title: '结果', key: 'outcome', width: 90 },
-    { title: '测试函数 (nodeid)', dataIndex: 'nodeid', key: 'nodeid', ellipsis: true, minWidth: 320 },
-    { title: '耗时(s)', key: 'duration', width: 100 },
+  const compareColumns = [
+    { title: '用例名', key: 'case_name', ellipsis: true },
+    { title: '所属模块', dataIndex: 'module', key: 'module', ellipsis: true, width: 200 },
+    { key: 'base', width: 150 },
+    { key: 'cur', width: 150 },
+    { title: '变化', key: 'change', width: 110 },
+    { title: '当前版本最新报告', key: 'report', width: 170 },
   ];
 
-  function caseRowEvents(record: any) {
-    return {
-      onClick: () => openCaseReport(record),
-    };
+  const CHANGE_FILTERS = [
+    { key: 'new_fail', label: '新增失败' },
+    { key: 'fixed', label: '已修复' },
+    { key: 'still_fail', label: '一直失败' },
+    { key: 'changed', label: '有变化' },
+  ] as const;
+
+  const CHANGE_TAG: Record<string, { text: string; color: string }> = {
+    new_fail: { text: '新增失败', color: 'error' },
+    fixed: { text: '已修复', color: 'success' },
+    still_fail: { text: '一直失败', color: 'warning' },
+    added: { text: '新用例', color: 'processing' },
+    removed: { text: '本版未测', color: 'default' },
+  };
+
+  // ── 用例状态 ─────────────────────────────────────────────────
+  function caseState(c?: any): CaseState {
+    if (!c) return 'none';
+    if (c.passed) return 'passed';
+    if (c.outcome === 'skipped' || c.outcome === 'unknown') return 'untested';
+    return 'failed';
+  }
+  function stateText(c: any) {
+    const s = caseState(c);
+    if (s === 'passed') return '通过';
+    if (s === 'untested') return c.outcome === 'skipped' ? '跳过' : '未测';
+    return c.outcome === 'error' ? '出错' : '失败';
+  }
+  function badgeCls(c: any) {
+    return { passed: 'passed', failed: 'failed', untested: 'skipped', none: '' }[caseState(c)];
+  }
+  function keyOf(c: any): string {
+    return c.nodeid || c.case_name;
+  }
+  function nodeidOf(c: any): string {
+    return c.nodeid || (c.case_path ? `${c.case_path}::${c.case_name}` : c.case_name);
+  }
+  function changeOf(base: CaseState, cur: CaseState): Change {
+    if (cur === 'failed') return base === 'failed' ? 'still_fail' : 'new_fail';
+    if (cur === 'passed' && base === 'failed') return 'fixed';
+    if (base === 'none') return 'added';
+    if (cur === 'none') return 'removed';
+    return 'same';
   }
 
-  function platformLabel(value: string) {
-    return PLATFORM_LABELS[value] || value;
-  }
+  const stats = computed(() => {
+    const s = { passed: 0, failed: 0, untested: 0 };
+    for (const c of cases.value) {
+      const st = caseState(c);
+      if (st === 'passed') s.passed++;
+      else if (st === 'failed') s.failed++;
+      else s.untested++;
+    }
+    return s;
+  });
+  const passRate = computed(() =>
+    cases.value.length ? `${((stats.value.passed / cases.value.length) * 100).toFixed(1)}%` : '-',
+  );
+  const failedNodeids = computed(() => cases.value.filter((c) => caseState(c) === 'failed').map(nodeidOf));
+  const currentMeta = computed(() => versions.value.find((v) => v.version === version.value));
+
+  const compareRows = computed(() => {
+    const map = new Map<string, any>();
+    for (const c of cases.value) {
+      map.set(keyOf(c), { key: keyOf(c), nodeid: c.nodeid, case_name: c.case_name, module: c.module, a: c });
+    }
+    for (const c of compareCases.value) {
+      const row = map.get(keyOf(c)) || { key: keyOf(c), nodeid: c.nodeid, case_name: c.case_name, module: c.module };
+      row.b = c;
+      map.set(keyOf(c), row);
+    }
+    return [...map.values()]
+      .map((r) => ({ ...r, change: changeOf(caseState(r.b), caseState(r.a)) }))
+      .sort((x, y) => `${x.module || ''}/${x.case_name}`.localeCompare(`${y.module || ''}/${y.case_name}`));
+  });
+  const changeCounts = computed(() => {
+    const c: Record<string, number> = { new_fail: 0, fixed: 0, still_fail: 0, changed: 0 };
+    for (const r of compareRows.value) {
+      if (r.change in c) c[r.change]++;
+      if (r.change === 'new_fail' || r.change === 'fixed') c.changed++;
+    }
+    return c;
+  });
+  const newFailNodeids = computed(() =>
+    compareRows.value.filter((r) => r.change === 'new_fail' && r.a).map((r) => nodeidOf(r.a)),
+  );
+
+  const shownRows = computed(() => {
+    const kw = keyword.value.trim().toLowerCase();
+    const hit = (r: any) =>
+      !kw || (r.case_name || '').toLowerCase().includes(kw) || (r.module || '').toLowerCase().includes(kw);
+    if (!compareVersion.value) {
+      return cases.value.filter((c) => hit(c) && (!onlyFailed.value || caseState(c) === 'failed'));
+    }
+    return compareRows.value.filter((r) => {
+      if (!hit(r)) return false;
+      if (onlyFailed.value && caseState(r.a) !== 'failed') return false;
+      if (changeFilter.value === 'changed') return r.change === 'new_fail' || r.change === 'fixed';
+      if (changeFilter.value) return r.change === changeFilter.value;
+      return true;
+    });
+  });
+  watch([keyword, onlyFailed, changeFilter, version, compareVersion], () => {
+    pagination.current = 1;
+  });
+
+  const compareOptions = computed(() => versions.value.filter((v) => v.version !== version.value));
+  /** 版本列表按版本号从新到旧排，「上一版本」= 当前版本后面那个 */
+  const prevVersion = computed(() => {
+    const i = versions.value.findIndex((v) => v.version === version.value);
+    return i >= 0 ? versions.value[i + 1]?.version : undefined;
+  });
 
   function firstLine(text: string) {
     if (!text) return '';
@@ -179,223 +388,348 @@
     return line.length > 60 ? line.slice(0, 60) + '…' : line;
   }
 
-  function outcomeTag(o: string) {
-    return { passed: 'success', failed: 'error', error: 'error', skipped: 'default' }[o] || 'default';
+  /** 结果文件名里的时间（batch_platform_a_20260630_091500.json → 2026-06-30 09:15） */
+  function reportTime(file: string) {
+    const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(file || '');
+    return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}` : file;
+  }
+
+  // ── 地址栏同步 ───────────────────────────────────────────────
+  function queryStr(key: string) {
+    const raw = route.query[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    return value ? String(value) : '';
+  }
+
+  function syncQuery() {
+    const query: Record<string, any> = { ...route.query };
+    const set = (k: string, v?: string) => {
+      if (v) query[k] = v;
+      else delete query[k];
+    };
+    set('platform', platform.value);
+    set('version', version.value);
+    set('compare', compareVersion.value);
+    if (route.meta.hub) {
+      router.replace({ query });
+      return;
+    }
+    // 本页路由没有 meta.hub，layouts/page 以 fullPath 作页面 key：router.replace 改 query 会重建整页并播放过渡，所以只改地址栏
+    const target = router.resolve({ path: route.path, query });
+    if (window.history.state?.current === target.fullPath) return;
+    window.history.replaceState({ ...window.history.state, current: target.fullPath }, '', target.href);
+  }
+
+  // ── 数据加载 ─────────────────────────────────────────────────
+  function sortPlatforms(list: string[]) {
+    const order = (p: string) => {
+      const i = (PLATFORMS as string[]).indexOf(p);
+      return i < 0 ? PLATFORMS.length : i;
+    };
+    return [...list].sort((a, b) => order(a) - order(b) || a.localeCompare(b));
   }
 
   async function loadPlatforms() {
     try {
       const { data } = await http.get('/version-records/platforms');
-      platforms.value = Array.isArray(data) ? data : [];
-      // 如果当前 platform 不再有效，自动清除
+      platforms.value = sortPlatforms(Array.isArray(data) ? data : []);
       if (platform.value && !platforms.value.includes(platform.value)) {
-        platform.value = '';
+        platform.value = undefined;
+        version.value = undefined;
+        compareVersion.value = undefined;
         versions.value = [];
         cases.value = [];
-        version.value = '';
       }
-      // 首次进入：默认选中第一个平台，并自动加载其最新版本（版本列表按更新时间倒序，取第一条）
-      if (!platform.value && platforms.value.length) {
-        platform.value = platforms.value[0];
-        await loadVersions();
-        if (versions.value.length) {
-          version.value = versions.value[0].version;
-          await onVersionChange();
-        }
-      }
-    } catch (e) {
+    } catch {
       message.error('加载平台列表失败');
     }
-  }
-
-  async function onPlatformChange() {
-    version.value = '';
-    cases.value = [];
-    await loadVersions();
   }
 
   async function loadVersions() {
     if (!platform.value) return;
     try {
       const { data } = await http.get(`/version-records/${platform.value}/versions`);
-      versions.value = Array.isArray(data) ? data : [];
-    } catch (e) {
+      const list = Array.isArray(data) ? data : [];
+      versions.value = list.sort((a: any, b: any) =>
+        String(b.version || '').localeCompare(String(a.version || ''), undefined, { numeric: true }),
+      );
+    } catch {
       message.error('加载版本列表失败');
     }
   }
 
-  async function onVersionChange() {
-    if (!platform.value || !version.value) return;
+  async function fetchCases(v: string) {
+    const { data } = await http.get(`/version-records/${platform.value}/${v}`);
+    return Array.isArray(data?.cases) ? data.cases : [];
+  }
+
+  async function loadCases() {
+    if (!platform.value || !version.value) {
+      cases.value = [];
+      return;
+    }
+    loadingCases.value = true;
     try {
-      const { data } = await http.get(`/version-records/${platform.value}/${version.value}`);
-      cases.value = data.cases || [];
-    } catch (e) {
+      cases.value = await fetchCases(version.value);
+    } catch {
       message.error('加载版本用例失败');
+    } finally {
+      loadingCases.value = false;
     }
   }
 
+  async function loadCompare() {
+    if (!platform.value || !compareVersion.value) {
+      compareCases.value = [];
+      return;
+    }
+    loadingCompare.value = true;
+    try {
+      compareCases.value = await fetchCases(compareVersion.value);
+    } catch {
+      message.error('加载对比版本用例失败');
+    } finally {
+      loadingCompare.value = false;
+    }
+  }
+
+  async function onPlatformChange() {
+    version.value = undefined;
+    compareVersion.value = undefined;
+    cases.value = [];
+    compareCases.value = [];
+    await loadVersions();
+    version.value = versions.value[0]?.version;
+    syncQuery();
+    await loadCases();
+  }
+
+  async function onVersionChange() {
+    if (compareVersion.value === version.value) {
+      compareVersion.value = undefined;
+      compareCases.value = [];
+    }
+    syncQuery();
+    await loadCases();
+  }
+
+  async function onCompareChange() {
+    changeFilter.value = '';
+    syncQuery();
+    await loadCompare();
+  }
+
+  function compareWith(v: string) {
+    compareVersion.value = v;
+    onCompareChange();
+  }
+
+  async function refreshAll() {
+    await loadVersions();
+    await Promise.all([loadCases(), loadCompare()]);
+  }
+
+  /** 进页：读 ?platform=&version=&compare=，没有就选第一个平台的最新版本 */
+  async function initRecords() {
+    loadingInit.value = true;
+    try {
+      await loadPlatforms();
+      const qp = queryStr('platform');
+      const qv = queryStr('version');
+      const qc = queryStr('compare');
+      if (qp && !platforms.value.includes(qp)) message.warning(`没有「${platformName(qp)}」的版本测试记录`);
+      platform.value = platforms.value.includes(qp) ? qp : platforms.value[0];
+      if (!platform.value) return;
+      await loadVersions();
+      const has = (v: string) => versions.value.some((x) => x.version === v);
+      if (qv && qp === platform.value && !has(qv)) {
+        message.warning(`${platformName(platform.value)} 没有 ${qv} 版本的测试记录，已显示最新版本`);
+      }
+      version.value = qv && has(qv) ? qv : versions.value[0]?.version;
+      compareVersion.value = qc && qc !== version.value && has(qc) ? qc : undefined;
+      syncQuery();
+      await Promise.all([loadCases(), loadCompare()]);
+    } finally {
+      loadingInit.value = false;
+    }
+  }
+
+  // ── 报告详情 / 重跑 ──────────────────────────────────────────
+  const detailVisible = ref(false);
+  const detail = ref<ReportData | null>(null);
+  const detailTitle = ref('');
+  const detailFile = ref('');
+  const detailFailed = computed(() => reportFailed(detail.value));
+  let detailSeq = 0;
+
   async function openReport(filename: string) {
     if (!filename) return;
-    detailTitle.value = filename;
+    const seq = ++detailSeq;
+    detailFile.value = filename;
+    detailTitle.value = `${filename} · ${reportTime(filename)}`;
     detail.value = null;
     detailVisible.value = true;
     try {
-      const { data } = await http.get(`/cases/history/${filename}`);
-      detail.value = {
-        summary: data.summary || {},
-        duration: data.duration || 0,
-        tests: (data.tests || []).map((t: any) => ({
-          nodeid: t.nodeid,
-          outcome: t.outcome,
-          duration: t.duration,
-          message: extractMsg(t),
-        })),
-      };
-    } catch (e) {
+      const data = await fetchReport({ remote: false, file: filename });
+      if (seq !== detailSeq) return;
+      if (!data) {
+        message.warning('该报告文件没有用例结果');
+        detailVisible.value = false;
+        return;
+      }
+      detail.value = data;
+    } catch {
+      if (seq !== detailSeq) return;
       message.error('加载报告详情失败');
       detailVisible.value = false;
     }
   }
 
-  function openCaseReport(row: any) {
-    // 点击行时打开最新报告（优先打开通过的，否则打开最近的）
-    const target = row.latest_passed_report || row.latest_report;
-    if (target) openReport(target);
+  function caseRowEvents(record: any) {
+    // 点行打开最新报告：优先通过的那份，否则最近一份
+    return { onClick: () => openReport(record.latest_passed_report || record.latest_report) };
   }
 
-  function extractMsg(t: any) {
-    const call = t.call || {};
-    if (call.outcome === 'failed') {
-      const lr = call.longrepr;
-      if (typeof lr === 'string') return lr;
-      if (lr && lr.reprcrash) return lr.reprcrash.message || '';
+  function compareRowEvents(record: any) {
+    const c = record.a || record.b;
+    return { onClick: () => c && openReport(c.latest_report || c.latest_passed_report) };
+  }
+
+  function openInReport() {
+    if (detailFile.value) router.push({ path: '/test/report', query: { open: detailFile.value } });
+  }
+
+  function rerun(nodeids: string[], what: string) {
+    if (!nodeids.length) {
+      message.info('没有可重跑的失败用例');
+      return;
     }
-    return '';
+    rerunCases(router, {
+      platform: platform.value,
+      cases: nodeids,
+      source: `版本测试记录 ${platformName(platform.value || '')} ${what}`,
+    });
   }
 
-  onMounted(loadPlatforms);
+  onMounted(initRecords);
 </script>
 
-<style scoped>
-.page {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.label {
-  color: var(--text-secondary);
-  font-size: var(--vben-font-size-lg);
-  font-weight: 600;
-}
-.grow {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.grow :deep(.el-card__body) {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.grow :deep(.el-table) {
-  flex: 1;
-}
-.hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.muted {
-  color: var(--text-muted);
-}
-.pad {
-  padding: 12px;
-}
-.report-link {
-  color: var(--accent);
-  text-decoration: none;
-  font-size: var(--vben-font-size-sm);
-  word-break: break-all;
-}
-.report-link:hover {
-  text-decoration: underline;
-  opacity: 0.8;
-}
-.step-cell {
-  font-size: var(--vben-font-size-sm);
-  color: var(--text-secondary);
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 12px;
-  border-radius: 12px;
-  font-size: var(--vben-font-size-sm);
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  min-width: 52px;
-}
-.status-badge.passed {
-  background: rgba(48, 164, 108, 0.12);
-  color: var(--success-color);
-  border: 1px solid rgba(48, 164, 108, 0.35);
-}
-.status-badge.passed::before {
-  content: "✓ ";
-  font-weight: 700;
-}
-.status-badge.failed {
-  background: rgba(248, 113, 113, 0.12);
-  color: var(--error-color);
-  border: 1px solid rgba(248, 113, 113, 0.25);
-}
-.status-badge.failed::before {
-  content: "✗ ";
-  font-weight: 700;
-}
-.step-detail {
-  padding: 12px 16px;
-}
-.step-detail strong {
-  color: var(--text-secondary);
-  font-size: var(--vben-font-size-base);
-}
-.step-detail pre {
-  background: rgba(0,0,0,0.3);
-  color: var(--text-secondary);
-  padding: 10px;
-  border-radius: 6px;
-  font-size: var(--vben-font-size-sm);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  margin: 6px 0 0;
-  overflow: auto;
-  max-height: 200px;
-}
-.fail-detail {
-  background: #0d0f13;
-  color: var(--error-color);
-  padding: 12px;
-  border-radius: 6px;
-  margin: 8px;
-  font-size: var(--vben-font-size-sm);
-  white-space: pre-wrap;
-  line-height: 1.5;
-  overflow: auto;
-  max-height: 320px;
-}
+<style lang="less" scoped>
+  @import './settings/layout.less';
+
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .label {
+    color: var(--text-primary);
+    font-size: var(--vben-font-size-lg);
+    font-weight: 700;
+  }
+
+  .sel-pf {
+    width: 150px;
+  }
+
+  .sel-ver {
+    width: 200px;
+  }
+
+  .toolbar :deep(input),
+  .kw :deep(input) {
+    min-width: 0;
+  }
+
+  /* 选中项后面 antd 会补一个 ::after 占位，块级 flex 会把它挤到第二行、撑出输入框 */
+  .ver-opt {
+    display: inline-flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: 12px;
+    vertical-align: top;
+  }
+
+  .kw {
+    width: 220px;
+  }
+
+  .status-bar b {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bar-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border-color);
+  }
+
+  .ct {
+    margin: 0;
+    padding: 1px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    line-height: 20px;
+
+    &.ant-tag-checkable-checked {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.12);
+      color: var(--accent);
+    }
+
+    &.ct-new_fail b {
+      color: var(--hue-red-text);
+    }
+
+    &.ct-fixed b {
+      color: var(--hue-green-text);
+    }
+
+    &.ct-still_fail b {
+      color: var(--hue-orange-text);
+    }
+  }
+
+  .muted {
+    color: var(--text-muted);
+  }
+
+  .empty {
+    padding: 60px;
+    text-align: center;
+  }
+
+  .report-link {
+    color: var(--accent);
+    font-size: var(--vben-font-size-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .status-table :deep(.ant-table-row) {
+    cursor: pointer;
+  }
+
+  .step-cell {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--vben-font-size-sm);
+    line-height: 1.5;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
 </style>

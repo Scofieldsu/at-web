@@ -8,7 +8,8 @@ import { useGo, useRedo } from '@/hooks/web/usePage';
 import { Persistent } from '@/utils/cache/persistent';
 
 import { PageEnum } from '@/enums/pageEnum';
-import { PAGE_NOT_FOUND_ROUTE, REDIRECT_ROUTE } from '@/router/routes/basic';
+import { REDIRECT_ROUTE } from '@/router/routes/basic';
+import { PAGE_NOT_FOUND_NAME } from '@/router/constant';
 import { getRawRoute } from '@/utils';
 import { MULTIPLE_TABS_KEY } from '@/enums/cacheEnum';
 
@@ -125,7 +126,7 @@ export const useMultipleTabStore = defineStore({
         path === PageEnum.ERROR_PAGE ||
         path === PageEnum.BASE_LOGIN ||
         !name ||
-        [REDIRECT_ROUTE.name, PAGE_NOT_FOUND_ROUTE.name].includes(name as string)
+        [REDIRECT_ROUTE.name, PAGE_NOT_FOUND_NAME].includes(name as string)
       ) {
         return;
       }

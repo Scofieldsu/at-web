@@ -78,6 +78,8 @@ export interface Machine {
   disk_total_gb?: number;
   services: Services;
   current_task: CurrentTask | null;
+  /** 该机当前环境（dev/prod...，旧版 agent 可能缺失） */
+  env?: string;
   idle: boolean;
   last_check: string;
 }
@@ -160,6 +162,12 @@ export interface SubmitTaskRequest {
   skip_install?: boolean;
   keep_alive?: boolean;
   name?: string;
+  /** pytest 标记列表，多个按 or 连接 */
+  marks?: string[];
+  /** 完整的标记表达式（含 not / and），给了就不再用 marks 拼 */
+  mark_expr?: string;
+  /** manual=手动 / scheduled=定时 */
+  source?: 'manual' | 'scheduled';
 }
 
 /** 提交任务响应 */
@@ -177,10 +185,37 @@ export function healthCheck() {
   return http.get<HealthCheck>('/health/check');
 }
 
+/** 全站统一的「在线」口径（总览、机器管理、机器下拉都用它） */
+export const isMachineOnline = (m: Pick<Machine, 'status'>) => m.status === 'online';
+
+/** 机器显示名：备注 > 主机名 > IP */
+export const machineName = (m: Pick<Machine, 'label' | 'hostname' | 'ip'>) => m.label || m.hostname || m.ip;
+
 /** 获取机器列表（带实时健康检查） */
 export function getMachinesList() {
   return http.get<MachinesListResponse>('/machines/list');
 }
+
+/** Master 远程任务索引的一条 */
+export interface RemoteTaskEntry {
+  task_id: string;
+  machine: string;
+  platform: string;
+  name: string;
+  case_count?: number;
+  status: string;
+  created_at?: number;
+  finished_at?: number | null;
+  error?: string | null;
+  /** manual / scheduled / auto_version */
+  source?: string;
+  version?: string;
+  env?: string;
+  summary?: { passed?: number; failed?: number; error?: number; skipped?: number; total?: number };
+}
+
+/** 远程任务列表：只读 Master 本机索引，不请求远程机器 */
+export const getRemoteTasks = () => http.get<RemoteTaskEntry[]>('/tasks/remote-list');
 
 /** 添加机器 */
 export function addMachine(data: {
@@ -201,6 +236,22 @@ export function removeMachine(data: { ip: string; port?: number }) {
 export function setMachineLabel(data: { ip: string; port?: number; label: string }) {
   return http.post<{ success: boolean; updated: number; label: string }>(
     '/machines/label',
+    data,
+  );
+}
+
+/** 修改机器 IP（本机条目由系统维护，不可改） */
+export function updateMachineIp(data: { old_ip: string; port?: number; new_ip: string }) {
+  return http.post<{ success: boolean; old_ip: string; new_ip: string; port: number }>(
+    '/machines/update-ip',
+    data,
+  );
+}
+
+/** 切换执行机的测试环境 */
+export function setMachineEnv(data: { ip: string; port?: number; env: string }) {
+  return http.post<{ success: boolean; env: string; error?: string }>(
+    '/machines/set-env',
     data,
   );
 }

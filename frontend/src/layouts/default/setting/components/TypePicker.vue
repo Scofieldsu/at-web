@@ -108,12 +108,12 @@
       &:hover {
         transform: translateY(-2px);
         border-color: var(--vben-primary);
-        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
+        box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.15);
       }
 
       &--active {
         border-color: var(--vben-primary);
-        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
 
         &::before,
         &::after {

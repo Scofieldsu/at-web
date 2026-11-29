@@ -93,8 +93,8 @@
     max-height: calc(100vh - 280px);
     overflow: auto;
     padding: 12px;
-    background: #f5f5f5;
-    border: 1px solid var(--vben-border);
+    background: var(--bg-card-alt);
+    border: 1px solid var(--border-color);
     border-radius: 4px;
 
     pre {

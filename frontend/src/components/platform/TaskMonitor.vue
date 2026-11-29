@@ -3,17 +3,15 @@
     <template #title>
       <div class="card-header">
         <span>任务 <code>{{ taskId.slice(0, 8) }}…</code></span>
-        <a-tag :color="tagType" size="small">{{ status || '...' }}</a-tag>
-        <span v-if="name" class="task-name">{{ name }}</span>
+        <a-tag :color="statusColor(status)">{{ status ? statusText(status) : '…' }}</a-tag>
+        <span v-if="name" class="task-name" :title="name">{{ name }}</span>
       </div>
     </template>
 
     <!-- 步骤进度 -->
     <div v-if="steps.length" class="steps">
       <div v-for="(s, i) in steps" :key="i" class="step">
-        <a-tag :color="stepTag(s.status)" size="small" class="step-tag">
-          {{ s.status }}
-        </a-tag>
+        <a-tag :color="statusColor(s.status)" class="step-tag">{{ statusText(s.status) }}</a-tag>
         <span class="step-name">{{ s.name }}</span>
       </div>
     </div>
@@ -24,28 +22,28 @@
     <!-- 结果摘要 -->
     <pre v-if="result" class="logs">{{ resultText }}</pre>
 
-    <div v-if="!steps.length && !error && !result" class="empty">
-      等待任务进度…
-    </div>
+    <div v-if="!steps.length && !error && !result" class="empty">等待任务进度…</div>
 
     <!-- 服务端日志 -->
-    <div v-if="taskId" class="server-log-section">
+    <div class="server-log-section">
       <div class="log-header" @click="logExpanded = !logExpanded">
         <span class="log-title">📋 服务端日志 (app.log)</span>
-        <a-tag color="default" size="small" class="log-line-count">{{ logLines }} 行</a-tag>
+        <a-tag class="log-line-count">{{ logLines }} 行</a-tag>
         <DownOutlined :class="{ rotated: logExpanded }" class="log-toggle" />
       </div>
       <div v-show="logExpanded" class="log-body-wrap">
-        <pre ref="logContainerRef" class="logs server-log">{{ logContent || '等待日志…' }}</pre>
+        <LogViewer :text="logContent" height="360px" placeholder="等待日志…" />
       </div>
     </div>
   </a-card>
 </template>
 
 <script lang="ts" setup>
-  import { ref, watch, onUnmounted, computed, nextTick } from 'vue';
+  import { ref, watch, onUnmounted, computed } from 'vue';
   import { DownOutlined } from '@ant-design/icons-vue';
   import http from '@/api/platform/http';
+  import LogViewer from '@/views/platform/components/LogViewer.vue';
+  import { statusText, statusColor } from '@/views/platform/settings/common';
 
   const props = defineProps({ taskId: String });
   const status = ref('');
@@ -54,38 +52,22 @@
   const result = ref<any>(null);
   const error = ref('');
 
-  // 服务端日志状态
+  // 服务端日志
   const logContent = ref('');
   const logLines = ref(0);
   const logExpanded = ref(true);
-  const logContainerRef = ref<any>(null);
 
   let timer: any = null;
   let logTimer: any = null;
 
-  const tagType = computed(
-    () =>
-      ({ success: 'success', failed: 'error', running: 'warning', pending: 'default' }[
-        status.value
-      ] || 'default'),
-  );
-
   const resultText = computed(() => {
     if (result.value == null) return '';
     try {
-      return typeof result.value === 'string'
-        ? result.value
-        : JSON.stringify(result.value, null, 2);
+      return typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2);
     } catch {
       return String(result.value);
     }
   });
-
-  function stepTag(s: string) {
-    return (
-      { success: 'success', failed: 'error', running: 'warning', skipped: 'default' }[s] || 'default'
-    );
-  }
 
   async function poll() {
     if (!props.taskId) return;
@@ -112,11 +94,6 @@
       const text = typeof data === 'string' ? data : JSON.stringify(data);
       logContent.value = text;
       logLines.value = text ? text.split('\n').length : 0;
-      // 自动滚到底部
-      await nextTick();
-      if (logContainerRef.value) {
-        logContainerRef.value.scrollTop = logContainerRef.value.scrollHeight;
-      }
     } catch {
       /* 忽略日志轮询错误 */
     }
@@ -161,23 +138,27 @@
 <style scoped>
 .monitor-card {
   margin-top: 16px;
-  background: var(--bg-card-alt);
   border: 1px solid var(--border-color);
+  background: var(--bg-card-alt);
   color: var(--text-primary);
 }
 .card-header {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .card-header code {
   color: var(--accent);
   font-size: 13px;
 }
 .task-name {
+  overflow: hidden;
+  margin-left: auto;
   color: var(--text-muted);
   font-size: 12px;
-  margin-left: auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .steps {
   display: flex;
@@ -199,19 +180,22 @@
   font-size: 13px;
 }
 .logs {
-  background: #0d0f13;
-  color: var(--text-secondary);
-  padding: 12px;
-  border-radius: 6px;
   max-height: 360px;
+  margin: 0 0 8px;
+  padding: 12px;
   overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
   font-size: 12px;
-  white-space: pre-wrap;
-  margin: 0 0 8px 0;
   line-height: 1.6;
+  white-space: pre-wrap;
 }
 .logs.error {
-  color: #f87171;
+  border-color: rgba(var(--hue-red-rgb), 0.35);
+  background: rgba(var(--hue-red-rgb), 0.06);
+  color: var(--hue-red-text);
 }
 .empty {
   color: var(--text-muted);
@@ -219,41 +203,35 @@
 }
 .server-log-section {
   margin-top: 16px;
-  border-top: 1px solid var(--border-color);
   padding-top: 8px;
+  border-top: 1px solid var(--border-color);
 }
 .log-header {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 4px 0;
   cursor: pointer;
   user-select: none;
-  padding: 4px 0;
 }
 .log-title {
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-primary);
 }
 .log-line-count {
   font-size: 11px;
 }
 .log-toggle {
   margin-left: auto;
-  font-size: 14px;
   transition: transform 0.2s ease;
   color: var(--text-muted);
+  font-size: 14px;
 }
 .log-toggle.rotated {
   transform: rotate(-180deg);
 }
 .log-body-wrap {
   margin-top: 4px;
-}
-.server-log {
-  max-height: 480px;
-  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
-  font-size: 11px;
-  line-height: 1.5;
 }
 </style>

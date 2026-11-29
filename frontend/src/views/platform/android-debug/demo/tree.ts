@@ -7,7 +7,7 @@
  */
 import type { DemoDevice } from './devices';
 import type { DemoElement, PageState } from './layout';
-import { buildElements } from './layout';
+import { buildElements, DEMO_APP } from './layout';
 
 export interface DemoTree {
   tag: string;
@@ -16,7 +16,7 @@ export interface DemoTree {
   children: DemoTree[];
 }
 
-const PKG = 'com.ss.android.ugc.aweme.lite';
+const PKG = DEMO_APP.package;
 
 /** 把一个演示元素映射为节点（仅保留 ElementViewer 用到的属性） */
 function toNode(el: DemoElement, dev: DemoDevice, state: PageState): DemoTree {

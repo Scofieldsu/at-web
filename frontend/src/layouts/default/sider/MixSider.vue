@@ -486,7 +486,7 @@
 
     &.light &-trigger {
       border-top: 1px solid #eee;
-      background-color: #fff;
+      background-color: var(--bg-card);
       color: rgb(0 0 0 / 65%);
     }
 
@@ -496,7 +496,7 @@
       width: 200px;
       height: calc(100%);
       transition: all 0.2s;
-      background-color: #fff;
+      background-color: var(--bg-card);
 
       &__title {
         display: flex;

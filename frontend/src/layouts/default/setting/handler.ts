@@ -6,24 +6,21 @@ import { updateGrayMode } from '@/logics/theme/updateGrayMode';
 
 import { useAppStore } from '@/store/modules/app';
 import { ProjectConfig } from '#/config';
-import { updateDarkTheme } from '@/logics/theme/dark';
+import { applyAppTheme } from '@/logics/theme/appTheme';
 import { useRootSetting } from '@/hooks/setting/useRootSetting';
+import { normalizeAppTheme } from '@/settings/themeSetting';
 import projectSetting from '@/settings/projectSetting';
 
 export function baseHandler(event: HandlerEnum, value: any) {
   const appStore = useAppStore();
   const config = handler(event, value);
   appStore.setProjectConfig(config);
-  if (event === HandlerEnum.CHANGE_THEME) {
-    updateHeaderBgColor();
-    updateSidebarBgColor();
-  }
 }
 
 export function handler(event: HandlerEnum, value: any): DeepPartial<ProjectConfig> {
   const appStore = useAppStore();
 
-  const { getThemeColor, getDarkMode } = useRootSetting();
+  const { getThemeColor, getAppTheme } = useRootSetting();
   const { menuSetting } = projectSetting;
   switch (event) {
     case HandlerEnum.CHANGE_LAYOUT:
@@ -52,13 +49,15 @@ export function handler(event: HandlerEnum, value: any): DeepPartial<ProjectConf
 
       return { themeColor: value };
 
-    case HandlerEnum.CHANGE_THEME:
-      if (getDarkMode.value === value) {
+    case HandlerEnum.CHANGE_THEME: {
+      const theme = normalizeAppTheme(value);
+      if (getAppTheme.value === theme) {
         return {};
       }
-      updateDarkTheme(value);
-
+      appStore.setAppTheme(theme);
+      applyAppTheme(theme);
       return {};
+    }
 
     case HandlerEnum.MENU_HAS_DRAG:
       return { menuSetting: { canDrag: value } };

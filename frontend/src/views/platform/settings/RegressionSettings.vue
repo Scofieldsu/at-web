@@ -1,41 +1,41 @@
 <template>
-  <div class="page">
-    <SettingsToolbar @preview="showPreview = true" @template-applied="handleReload" @imported="handleReload">
-      自动化回归设置
-    </SettingsToolbar>
-
+  <div class="page" :style="hueVars">
     <ValidationSummary v-if="showValidation && hasErrors" :errors="validationErrors" @close="showValidation = false" />
 
     <a-tabs class="flow-tabs" :activeKey="tab" destroy-inactive-tab-pane @change="onTabChange">
+      <template #rightExtra>
+        <SettingsToolbar @preview="showPreview = true" @template-applied="handleReload" @imported="handleReload" />
+      </template>
+
       <a-tab-pane key="devices">
         <template #tab>
-          <span class="menu-chip chip-a"><CloudServerOutlined />基础设备</span>
+          <span class="menu-chip"><CloudServerOutlined />设备与服务</span>
         </template>
-        <p class="hint step-note">配置测试所需的基础设备和服务地址</p>
+        <p class="hint step-note">先确认测试设备和依赖服务地址。</p>
         <DeviceSettings ref="devicesRef" />
       </a-tab-pane>
 
       <a-tab-pane key="trigger">
         <template #tab>
-          <span class="menu-chip chip-b"><ThunderboltOutlined />触发与执行</span>
+          <span class="menu-chip"><ThunderboltOutlined />触发与执行</span>
         </template>
-        <p class="hint step-note">设置自动触发条件、用例筛选和机器选择</p>
+        <p class="hint step-note">满足触发条件时，按这里的规则筛选用例、分配机器做回归。</p>
         <TriggerSettings ref="triggerRef" />
       </a-tab-pane>
 
       <a-tab-pane key="notify">
         <template #tab>
-          <span class="menu-chip chip-c"><BellOutlined />通知设置</span>
+          <span class="menu-chip"><BellOutlined />通知与报告</span>
         </template>
-        <p class="hint step-note">配置测试结果通知渠道（钉钉、Teams 等）</p>
+        <p class="hint step-note">执行结束后从这里发通知，并决定结果留多久。</p>
         <NotifySettings ref="notifyRef" />
       </a-tab-pane>
 
       <a-tab-pane key="publish">
         <template #tab>
-          <span class="menu-chip chip-d"><CloudUploadOutlined />发布配置</span>
+          <span class="menu-chip"><CloudUploadOutlined />发布配置</span>
         </template>
-        <p class="hint step-note">设置测试通过后的自动发布规则</p>
+        <p class="hint step-note">回归通过后按这里的条件和策略自动发布。</p>
         <PublishSettings ref="publishRef" />
       </a-tab-pane>
     </a-tabs>
@@ -54,6 +54,7 @@
     ThunderboltOutlined,
   } from '@ant-design/icons-vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { moduleHueVars } from '../components/moduleHue';
   import DeviceSettings from './DeviceSettings.vue';
   import TriggerSettings from './TriggerSettings.vue';
   import NotifySettings from './NotifySettings.vue';
@@ -71,6 +72,7 @@
 
   const route = useRoute();
   const router = useRouter();
+  const hueVars = computed(() => moduleHueVars(route));
   const showPreview = ref(false);
   const showValidation = ref(false);
   const validationErrors = ref<Record<string, any>>({});
@@ -122,7 +124,7 @@
   }
 
   function go(next: string) {
-    router.replace({ path: '/config/regression', query: { tab: next } });
+    router.replace({ path: route.path, query: { tab: next } });
   }
 
   function onTabChange(next: string) {
@@ -142,102 +144,40 @@
 </script>
 
 <style lang="less" scoped>
+  @import '../components/module-tabs.less';
+
+  .page {
+    padding: 16px;
+  }
+
   .step-note {
-    margin: 0 0 16px;
-    padding: 8px 12px;
-    background: rgba(0, 144, 255, 0.06);
-    border-left: 3px solid var(--vben-info);
-    color: var(--vben-text-secondary);
-    font-size: 13px;
+    margin: 0 0 12px;
+    color: var(--text-secondary);
+    font-size: 12px;
   }
 
   .flow-tabs {
-    :deep(.ant-tabs-nav) {
-      margin-bottom: 12px;
-
-      &::before {
-        border-bottom: 1px solid rgba(15, 23, 42, 0.12);
-      }
-    }
-
-    :deep(.ant-tabs-ink-bar) {
-      display: none;
-    }
-
     :deep(.ant-tabs-nav-list) {
-      gap: 8px;
+      gap: 20px;
     }
 
-    :deep(.ant-tabs-tab),
-    :deep(.ant-tabs-tab + .ant-tabs-tab) {
-      margin: 0;
-      padding: 0;
-      background: transparent;
-    }
-  }
-
-  .menu-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 14px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: #fff;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  .chip-a {
-    border-color: #30a46c;
-    color: #30a46c;
-  }
-
-  .chip-b {
-    border-color: #0090ff;
-    color: #0090ff;
-  }
-
-  .chip-c {
-    border-color: #6366f1;
-    color: #6366f1;
-  }
-
-  .chip-d {
-    border-color: #f76b15;
-    color: #f76b15;
-  }
-
-  :deep(.ant-tabs-tab:not(.ant-tabs-tab-active):hover) {
-    .chip-a { background: rgba(48, 164, 108, 0.08); }
-    .chip-b { background: rgba(0, 144, 255, 0.08); }
-    .chip-c { background: rgba(99, 102, 241, 0.08); }
-    .chip-d { background: rgba(247, 107, 21, 0.08); }
-  }
-
-  :deep(.ant-tabs-tab-active) {
-    .chip-a {
-      border-color: #30a46c;
-      background: #30a46c;
-      color: #fff;
+    :deep(.ant-tabs-tab) {
+      position: relative;
     }
 
-    .chip-b {
-      border-color: #0090ff;
-      background: #0090ff;
-      color: #fff;
-    }
-
-    .chip-c {
-      border-color: #6366f1;
-      background: #6366f1;
-      color: #fff;
-    }
-
-    .chip-d {
-      border-color: #f76b15;
-      background: #f76b15;
-      color: #fff;
+    /* 流程箭头：实心三角，每个 tab 前 */
+    :deep(.ant-tabs-tab + .ant-tabs-tab)::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: -14px;
+      transform: translateY(-50%);
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 6px 0 6px 9px;
+      border-color: transparent transparent transparent var(--text-muted);
+      pointer-events: none;
     }
   }
 </style>

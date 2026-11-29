@@ -35,42 +35,82 @@
 
     <!-- action  -->
     <div :class="`${prefixCls}-action`">
-      <!-- 当前登录用户名（彩色标签，风格同执行用例页版本/agent chips；图标与登录页用户名字段一致） -->
-      <span v-if="displayName" class="header-user-chip">
-        <img v-if="userAvatar" class="header-user-chip-avatar" :src="userAvatar" alt="user" />
-        <span>{{ displayName }}</span>
-      </span>
+      <FaultIndicator v-if="isLoggedIn" />
+
       <AppSearch v-if="getShowSearch" :class="`${prefixCls}-action__item `" />
 
       <ErrorAction v-if="getUseErrorHandle" :class="`${prefixCls}-action__item error-action`" />
 
-      <FullScreen v-if="getShowFullScreen" :class="`${prefixCls}-action__item fullscreen-item`" />
+      <AppLauncher :class="`${prefixCls}-action__item`" />
 
-      <Tooltip :title="t('layout.header.tooltipLock')">
-        <span :class="`${prefixCls}-action__item`" @click="handleLock">
-          <LockOutlined />
-        </span>
-      </Tooltip>
-
-      <Tooltip :title="t('layout.header.dropdownItemLoginOut')">
-        <span :class="`${prefixCls}-action__item`" @click="handleLogout">
-          <LogoutOutlined />
-        </span>
-      </Tooltip>
-
-      <UserDropDown :theme="getHeaderTheme" />
+      <AppThemePicker :class="`${prefixCls}-action__item`" />
 
       <SettingDrawer v-if="getShowSetting" :class="`${prefixCls}-action__item`" />
+
+      <!-- 未登录时不显示用户菜单，给登录入口 -->
+      <span v-if="!isLoggedIn" class="header-user-chip" @click="goLogin">
+        <LoginOutlined />
+        <span>登录</span>
+      </span>
+      <!-- 用户标签兼作用户菜单：全屏、锁屏、退出都收在这里 -->
+      <Dropdown v-else :trigger="['click']" placement="bottomRight">
+        <span class="header-user-chip">
+          <img v-if="userAvatar" class="header-user-chip-avatar" :src="userAvatar" alt="user" />
+          <UserOutlined v-else />
+          <span v-if="displayName">{{ displayName }}</span>
+          <DownOutlined class="header-user-chip-caret" />
+        </span>
+        <template #overlay>
+          <Menu class="header-user-menu" @click="handleUserMenu">
+            <Menu.Item v-if="getShowFullScreen" key="fullscreen">
+              <template #icon>
+                <FullscreenExitOutlined v-if="isFullscreen" />
+                <FullscreenOutlined v-else />
+              </template>
+              <span>
+                {{
+                  t(
+                    isFullscreen
+                      ? 'layout.header.tooltipExitFull'
+                      : 'layout.header.tooltipEntryFull',
+                  )
+                }}
+              </span>
+            </Menu.Item>
+            <Menu.Item key="lock">
+              <template #icon><LockOutlined /></template>
+              <span>{{ t('layout.header.tooltipLock') }}</span>
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item key="logout">
+              <template #icon><LogoutOutlined /></template>
+              <span>{{ t('layout.header.dropdownItemLoginOut') }}</span>
+            </Menu.Item>
+          </Menu>
+        </template>
+      </Dropdown>
     </div>
   </Layout.Header>
   <LockAction @register="register" />
 </template>
 <script lang="ts" setup>
-  import { Layout, Tooltip } from 'ant-design-vue';
-  import { LockOutlined, LogoutOutlined } from '@ant-design/icons-vue';
+  import { Dropdown, Layout, Menu } from 'ant-design-vue';
+  import type { MenuProps } from 'ant-design-vue';
+  import {
+    DownOutlined,
+    FullscreenExitOutlined,
+    FullscreenOutlined,
+    LockOutlined,
+    LoginOutlined,
+    LogoutOutlined,
+    UserOutlined,
+  } from '@ant-design/icons-vue';
+  import { useFullscreen } from '@vueuse/core';
   import { computed, unref } from 'vue';
+  import { useRouter } from 'vue-router';
+  import { PageEnum } from '@/enums/pageEnum';
 
-  import { AppLogo, AppSearch } from '@/components/Application';
+  import { AppLauncher, AppLogo, AppSearch, AppThemePicker } from '@/components/Application';
   import { SettingButtonPositionEnum } from '@/enums/appEnum';
   import { MenuModeEnum, MenuSplitTyeEnum } from '@/enums/menuEnum';
   import { useHeaderSetting } from '@/hooks/setting/useHeaderSetting';
@@ -78,7 +118,6 @@
   import { useRootSetting } from '@/hooks/setting/useRootSetting';
   import { useAppInject } from '@/hooks/web/useAppInject';
   import { useDesign } from '@/hooks/web/useDesign';
-  import { useLocale } from '@/locales/useLocale';
   import { useI18n } from '@/hooks/web/useI18n';
   import { createAsyncComponent } from '@/utils/factory/createAsyncComponent';
   import { propTypes } from '@/utils/propTypes';
@@ -88,7 +127,7 @@
 
   import LayoutMenu from '../menu/index.vue';
   import LayoutTrigger from '../trigger/index.vue';
-  import { ErrorAction, FullScreen, LayoutBreadcrumb, UserDropDown, EnvBadge } from './components';
+  import { ErrorAction, LayoutBreadcrumb, EnvBadge, FaultIndicator } from './components';
 
   const SettingDrawer = createAsyncComponent(() => import('@/layouts/default/setting/index.vue'), {
     loading: true,
@@ -125,13 +164,23 @@
   const userStore = useUserStore();
   const [register, { openModal }] = useModal();
 
-  function handleLock() {
-    openModal(true);
+  const { toggle: toggleFullscreen, isFullscreen } = useFullscreen();
+
+  const router = useRouter();
+  const isLoggedIn = computed(() => !!userStore.getToken);
+
+  function goLogin() {
+    router.push({
+      path: PageEnum.BASE_LOGIN,
+      query: { redirect: router.currentRoute.value.fullPath },
+    });
   }
 
-  function handleLogout() {
-    userStore.confirmLoginOut();
-  }
+  const handleUserMenu: MenuProps['onClick'] = ({ key }) => {
+    if (key === 'fullscreen') toggleFullscreen();
+    else if (key === 'lock') openModal(true);
+    else if (key === 'logout') userStore.confirmLoginOut();
+  };
 
   const getHeaderClass = computed(() => {
     const theme = unref(getHeaderTheme);
@@ -160,7 +209,8 @@
     const settingButtonPosition = unref(getSettingButtonPosition);
 
     if (settingButtonPosition === SettingButtonPositionEnum.AUTO) {
-      return unref(getShowHeader);
+      // 在顶部菜单模式下始终显示设置按钮；否则依赖 getShowHeader
+      return unref(getShowTopMenu) || unref(getShowHeader);
     }
     return settingButtonPosition === SettingButtonPositionEnum.HEADER;
   });
@@ -187,14 +237,37 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-right: 8px;
-    padding: 4px 12px;
+    margin: 0 8px 0 4px;
+    padding: 4px 10px 4px 12px;
+    transition: background-color 150ms ease-out;
     border-radius: 6px;
+    background: rgba(var(--accent-rgb), 0.12);
+    color: var(--accent);
     font-size: var(--vben-font-size-base);
     line-height: 28px;
-    color: var(--accent);
-    background: rgba(99, 102, 241, 0.12);
     white-space: nowrap;
+    cursor: pointer;
+
+    &:hover,
+    &.ant-dropdown-open {
+      background: rgba(var(--accent-rgb), 0.18);
+    }
+  }
+
+  /* 绯红：顶栏里的红色只留给选中的菜单，用户标签退成中性灰 */
+  html[data-app-theme='crimson'] .header-user-chip {
+    background: rgba(var(--fg-rgb), 0.04);
+    color: var(--text-primary);
+
+    &:hover,
+    &.ant-dropdown-open {
+      background: rgba(var(--fg-rgb), 0.07);
+    }
+  }
+
+  .header-user-chip-caret {
+    opacity: 0.6;
+    font-size: 10px;
   }
   /* 极客风头像：DiceBear bottts，本地生成（按用户名 seed），方形小圆角，不超出标签 */
   .header-user-chip-avatar {

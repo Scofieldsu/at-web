@@ -4,7 +4,13 @@ import http from './http';
 export interface MockStatus {
   running: boolean;
   uptime?: number;
-  rpa_connections?: Array<{ cid: string; channel?: string; [k: string]: any }>;
+  rpa_connections?: Array<{
+    cid: string;
+    channel?: string;
+    nick?: string;
+    conversation_id?: string;
+    [k: string]: any;
+  }>;
   log_seq?: number;
   error?: string;
 }
@@ -22,6 +28,8 @@ export interface MockLogItem {
   raw?: string;
   /** 平台（channel：platform_a/platform_b/platform_c/platform_d 等，来自连接 query） */
   channel?: string;
+  /** 关联连接（连接 / 断开 / 业务帧有值） */
+  cid?: string;
   detail?: {
     user_name?: string;
     conversation_id?: string;
@@ -63,14 +71,15 @@ export function getMockTemplates() {
   return http.get('/mock_ws/templates');
 }
 
-/** 获取图片 URL 列表（来自 shopping_replies.json 的 img_reply） */
+/** 获取预置图片链接（演示占位图），返回 {images: string[]} */
 export function getImageUrls() {
   return http.get('/mock_ws/image_urls');
 }
 
 /**
- * 向 RPA 推送消息
- * payload 支持两种：{"template": key, "params": {...}} 或 {"message": {完整报文}}
+ * 向客户端推送消息，返回 {ok, sent, connected}
+ * payload 支持两种：{"template": key, "params": {...}} 或 {"message": {完整报文}}；
+ * target 为连接 cid 时只发给该连接，all 为广播
  */
 export function sendMockMessage(payload: Record<string, any>) {
   return http.post('/mock_ws/send', payload);
@@ -84,7 +93,7 @@ export function previewMockMessage(payload: Record<string, any>) {
   return http.post('/mock_ws/preview', payload);
 }
 
-/** 增量拉取收发日志 */
+/** 增量拉取收发日志，返回 {logs, last_seq} */
 export function getMockLogs(after = 0) {
   return http.get('/mock_ws/logs', { params: { after } });
 }

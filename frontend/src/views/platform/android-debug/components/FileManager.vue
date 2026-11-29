@@ -1,28 +1,14 @@
 <template>
   <div class="file-manager">
-    <!-- 设备选择器 -->
-    <div class="device-switcher">
-      <span class="switcher-label">当前操作设备：</span>
-      <a-radio-group
-        :value="activeDevice"
-        button-style="solid"
-        @change="(e) => $emit('update:activeDevice', e.target.value)"
-      >
-        <a-radio-button :value="1" :disabled="!online1">
-          设备 1 {{ online1 ? '✓' : '✗' }}
-        </a-radio-button>
-        <a-radio-button :value="2" :disabled="!online2">
-          设备 2 {{ online2 ? '✓' : '✗' }}
-        </a-radio-button>
-      </a-radio-group>
-    </div>
-
-    <a-row :gutter="[16, 16]">
+    <div class="fm-grid">
       <!-- 左侧：一键推送 + 上传 -->
-      <a-col :span="12">
-        <a-card title="🚀 一键推送测试资产" size="small" :bordered="false" class="file-card">
+      <div class="fm-col">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-green"><CloudUploadOutlined />一键推送测试资产</span>
+          </template>
           <a-alert
-            message="抖音 buyer_image / buyer_video 场景依赖设备相册里有测试资产"
+            message="发图片 / 发视频类用例依赖设备相册里有测试资产"
             description="推送图片到 /sdcard/Pictures/，视频到 /sdcard/DCIM/Camera/，并触发媒体扫描让相册识别（演示：内存记录，不落地真实设备）。"
             type="info"
             show-icon
@@ -32,7 +18,6 @@
           <a-button
             type="primary"
             block
-            size="large"
             :loading="pushingAssets"
             :disabled="!currentOnline"
             @click="handlePushAssets"
@@ -73,7 +58,10 @@
           </div>
         </a-card>
 
-        <a-card title="📤 上传文件到设备" size="small" :bordered="false" class="file-card" style="margin-top: 16px">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-blue"><UploadOutlined />上传文件到设备</span>
+          </template>
           <a-upload-dragger
             :file-list="fileList"
             :before-upload="handleBeforeUpload"
@@ -82,7 +70,7 @@
             @remove="handleRemove"
           >
             <p class="ant-upload-drag-icon">
-              <InboxOutlined style="color: #1890ff" />
+              <InboxOutlined class="drag-icon" />
             </p>
             <p class="ant-upload-text">点击或拖拽文件到此区域</p>
             <p class="ant-upload-hint">
@@ -103,7 +91,6 @@
           <a-button
             type="primary"
             block
-            size="large"
             :loading="uploading"
             :disabled="!currentOnline || !fileList.length"
             @click="handleUpload"
@@ -112,11 +99,14 @@
             推送 {{ fileList.length }} 个文件
           </a-button>
         </a-card>
-      </a-col>
+      </div>
 
       <!-- 右侧：设备相册内容 -->
-      <a-col :span="12">
-        <a-card title="📱 设备相册内容" size="small" :bordered="false" class="file-card">
+      <div class="fm-col">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-orange"><PictureOutlined />设备相册内容</span>
+          </template>
           <template #extra>
             <a-button size="small" :loading="listingFiles" :disabled="!currentOnline" @click="listAlbumFiles">
               <template #icon><ReloadOutlined /></template>
@@ -124,17 +114,51 @@
             </a-button>
           </template>
 
-          <a-tabs v-model:activeKey="albumTab" size="small">
-            <a-tab-pane key="pictures" tab="📷 图片 (/sdcard/Pictures/)">
-              <pre class="file-output">{{ picturesOutput || '点击刷新查看' }}</pre>
-            </a-tab-pane>
-            <a-tab-pane key="videos" tab="🎬 视频 (/sdcard/DCIM/Camera/)">
-              <pre class="file-output">{{ videosOutput || '点击刷新查看' }}</pre>
-            </a-tab-pane>
-          </a-tabs>
+          <div class="album-bar">
+            <a-radio-group v-model:value="albumTab" size="small">
+              <a-radio-button value="pictures">
+                图片<span v-if="pictureRows.length" class="cnt">{{ pictureRows.length }}</span>
+              </a-radio-button>
+              <a-radio-button value="videos">
+                视频<span v-if="videoRows.length" class="cnt">{{ videoRows.length }}</span>
+              </a-radio-button>
+            </a-radio-group>
+            <span class="album-path mono">{{ albumTab === 'pictures' ? '/sdcard/Pictures/' : '/sdcard/DCIM/Camera/' }}</span>
+          </div>
+
+          <!-- ls 输出解析不出文件行（目录不存在、权限不足等）时原样显示 -->
+          <pre v-if="albumFallback" class="file-output">{{ albumOutput }}</pre>
+          <a-table
+            v-else
+            size="small"
+            class="theme-table"
+            row-key="key"
+            :columns="albumColumns"
+            :data-source="albumRows"
+            :pagination="false"
+            :scroll="{ y: 380 }"
+            :locale="{ emptyText: albumOutput ? '目录为空' : '点击右上角「刷新」查看' }"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <span class="file-name" :title="record.name">
+                  <FolderOutlined v-if="record.isDir" class="file-icon" />
+                  <VideoCameraOutlined v-else-if="albumTab === 'videos'" class="file-icon" />
+                  <FileImageOutlined v-else class="file-icon" />
+                  {{ record.name }}
+                </span>
+              </template>
+            </template>
+          </a-table>
+
+          <a-collapse v-if="albumOutput && !albumFallback" ghost class="raw-collapse">
+            <a-collapse-panel key="raw" header="原始输出（ls -lh）">
+              <pre class="file-output">{{ albumOutput }}</pre>
+            </a-collapse-panel>
+          </a-collapse>
         </a-card>
-      </a-col>
-    </a-row>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -143,9 +167,13 @@ import { ref, computed } from 'vue';
 import { message } from 'ant-design-vue';
 import {
   CloudUploadOutlined,
+  FileImageOutlined,
+  FolderOutlined,
   InboxOutlined,
+  PictureOutlined,
   UploadOutlined,
   ReloadOutlined,
+  VideoCameraOutlined,
 } from '@ant-design/icons-vue';
 import { useAndroidDemo } from '../demo/store';
 
@@ -176,6 +204,45 @@ const listingFiles = ref(false);
 const currentDevice = computed(() => (props.activeDevice === 1 ? props.device1 : props.device2));
 const currentOnline = computed(() => (props.activeDevice === 1 ? props.online1 : props.online2));
 
+interface AlbumFile {
+  key: string;
+  name: string;
+  size: string;
+  time: string;
+  isDir: boolean;
+}
+
+// toybox: -rw-rw---- 1 u0_a1 media_rw 1.2M 2024-01-01 12:00 a.jpg
+// busybox: -rw-rw---- 1 root sdcard_rw 1.2M Jan  1 12:00 a.jpg
+const LS_LINE =
+  /^([-dlcbps][-rwxsStT]{9}\S*)\s+\d+\s+\S+\s+\S+\s+(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|[A-Za-z]{3}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4}))\s+(.+)$/;
+
+function parseLs(output: string): AlbumFile[] {
+  const rows: AlbumFile[] = [];
+  for (const line of output.split(/\r?\n/)) {
+    const m = line.trim().match(LS_LINE);
+    if (!m) continue;
+    const [, perm, size, time, name] = m;
+    rows.push({ key: name, name, size, time: time.replace(/\s+/g, ' '), isDir: perm.startsWith('d') });
+  }
+  return rows;
+}
+
+const pictureRows = computed(() => parseLs(picturesOutput.value));
+const videoRows = computed(() => parseLs(videosOutput.value));
+const albumOutput = computed(() => (albumTab.value === 'pictures' ? picturesOutput.value : videosOutput.value));
+const albumRows = computed(() => (albumTab.value === 'pictures' ? pictureRows.value : videoRows.value));
+const albumFallback = computed(() => {
+  const out = albumOutput.value.trim();
+  if (!out || out === '(空)' || albumRows.value.length) return false;
+  return !/^total\s+0$/i.test(out);
+});
+
+const albumColumns = [
+  { title: '文件名', key: 'name', dataIndex: 'name', ellipsis: true },
+  { title: '大小', key: 'size', dataIndex: 'size', width: 90, align: 'right' as const },
+  { title: '修改时间', key: 'time', dataIndex: 'time', width: 150 },
+];
 function handlePushAssets() {
   if (!currentOnline.value) {
     message.warning('请先连接设备');
@@ -233,8 +300,8 @@ function listAlbumFiles() {
   listingFiles.value = true;
   window.setTimeout(() => {
     const res = demo.listAlbum(currentDevice.value);
-    picturesOutput.value = res.pictures;
-    videosOutput.value = res.videos;
+    picturesOutput.value = res.pictures || '(空)';
+    videosOutput.value = res.videos || '(空)';
     listingFiles.value = false;
   }, 300);
 }
@@ -242,46 +309,26 @@ function listAlbumFiles() {
 
 <style scoped lang="less">
 .file-manager {
-  padding: 20px;
+  padding: 16px;
 }
 
-.device-switcher {
+/* 按标签区实际宽度自动排成一列或两列（单屏时更宽） */
+.fm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.fm-col {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
-  border-radius: 8px;
-  border-left: 4px solid #2196f3;
-
-  .switcher-label {
-    font-weight: 500;
-    color: #1976d2;
-  }
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
-.file-card {
-  border: 1px solid #e8e8e8;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-
-  :deep(.ant-card-head) {
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-    border-bottom: 2px solid #1890ff;
-    min-height: 42px;
-    padding: 0 16px;
-
-    .ant-card-head-title {
-      font-weight: 600;
-      font-size: 14px;
-      padding: 10px 0;
-    }
-  }
-
-  :deep(.ant-card-body) {
-    padding: 16px;
-  }
+.drag-icon {
+  color: var(--accent);
 }
 
 .file-list {
@@ -290,13 +337,63 @@ function listAlbumFiles() {
   overflow: auto;
 }
 
+.album-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+
+  .cnt {
+    margin-left: 6px;
+    color: inherit;
+    opacity: 0.7;
+  }
+
+  .album-path {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+}
+
+.mono {
+  font-family: 'Consolas', 'Monaco', monospace;
+}
+
+.file-name {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
+
+  .file-icon {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+}
+
+.raw-collapse {
+  margin-top: 8px;
+
+  :deep(.ant-collapse-header) {
+    padding: 4px 0 !important;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  :deep(.ant-collapse-content-box) {
+    padding: 4px 0 0 !important;
+  }
+}
+
 .file-output {
   max-height: 420px;
   overflow: auto;
   padding: 12px;
-  background: #f5f5f5;
-  border: 1px solid #d9d9d9;
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border-input);
   border-radius: 6px;
+  color: var(--text-primary);
   font-size: 12px;
   font-family: 'Consolas', 'Monaco', monospace;
   margin: 0;

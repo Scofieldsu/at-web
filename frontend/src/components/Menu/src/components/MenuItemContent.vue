@@ -1,14 +1,11 @@
 <template>
-  <span :class="`${prefixCls}- flex items-center `">
+  <span
+    :class="[`${prefixCls} flex items-center`, { 'menu-hued': getHueStyle }]"
+    :style="getHueStyle"
+  >
     <img v-if="getImg" :src="getImg" class="w-18px h-18px align-top mr-2" />
-    <Icon
-      v-if="getIcon"
-      :icon="getIcon"
-      :size="18"
-      :color="getIconColor"
-      :class="`${prefixCls}-wrapper__icon mr-2`"
-    />
-    <span :style="getTextStyle">{{ getI18nName }}</span>
+    <Icon v-if="getIcon" :icon="getIcon" :size="18" :class="`${prefixCls}-wrapper__icon mr-2`" />
+    <span>{{ getI18nName }}</span>
   </span>
 </template>
 <script lang="ts" setup>
@@ -28,13 +25,17 @@
   const getI18nName = computed(() => t(props.item?.meta?.title || props.item?.name));
   const getIcon = computed(() => (props.item?.img ? undefined : props.item?.icon));
   const getImg = computed(() => props.item?.img);
-  // 一级菜单配色：meta.color 未定义时走主题色（向后兼容）
-  const getItemColor = computed(() => (props.item?.meta?.color as string | undefined) || undefined);
-  // 仅一级分组（含 children）着色文字，二级菜单保持主题色
-  const getIconColor = computed(() => (hasChildren() ? getItemColor.value : undefined));
-  const getTextStyle = computed(() =>
-    hasChildren() && getItemColor.value ? { color: getItemColor.value } : undefined,
-  );
+  // 一级分组配色：meta.color 是色相名（green 等）时取主题的 --hue-*，填了色值则原样使用。
+  // 只暴露为 CSS 变量，文字 / 图标是否着色由各主题决定（design/themes/chrome.less）
+  const getHueStyle = computed(() => {
+    const color = props.item?.meta?.color as string | undefined;
+    if (!color || !hasChildren()) return undefined;
+    const isName = /^[a-z]+$/.test(color);
+    return {
+      '--menu-hue': isName ? `var(--hue-${color})` : color,
+      '--menu-hue-text': isName ? `var(--hue-${color}-text)` : color,
+    };
+  });
   function hasChildren(): boolean {
     return !!props.item?.children && props.item.children.length > 0;
   }

@@ -4,7 +4,7 @@
   <div class="ds-root" :style="rootStyle">
     <template v-for="el in elements" :key="el.key">
       <!-- 状态栏：特殊处理（左侧时钟 + 右侧信号/WiFi/电量） -->
-      <div v-if="el.kind === 'statusbar'" class="ds-statusbar" :style="styleOf(el)">
+      <div v-if="el.kind === 'statusbar'" class="ds-statusbar" :style="{ ...styleOf(el), background: el.bg, color: el.color, fontSize: fontPx(el.font) }">
         <span class="ds-status-time">09:41</span>
         <span class="ds-status-right">
           <span class="ds-status-signal">▂▄▆█</span>
@@ -20,8 +20,8 @@
         :style="{ ...styleOf(el), color: el.color, background: el.bg, borderBottom: el.checked ? `2px solid ${el.color}` : 'none' }"
         @click="emitAction(el)"
       >
-        <span class="ds-tab-icon" :style="{ fontSize: `${Math.round(el.font! * 1.6)}px` }">{{ el.icon || el.text }}</span>
-        <span v-if="el.text" class="ds-tab-label" :style="{ fontSize: `${el.font}px` }">{{ el.text }}</span>
+        <span class="ds-tab-icon" :style="{ fontSize: fontPx(el.font, 1.6) }">{{ el.icon || el.text }}</span>
+        <span v-if="el.text" class="ds-tab-label" :style="{ fontSize: fontPx(el.font) }">{{ el.text }}</span>
       </div>
 
       <!-- 普通元素 -->
@@ -29,7 +29,7 @@
         v-else
         class="ds-el"
         :class="`ds-${el.kind}`"
-        :style="{ ...styleOf(el), background: el.bg, color: el.color, border: el.border, borderRadius: el.radius, fontSize: el.font ? `${el.font}px` : undefined, opacity: el.enabled === false ? 0.55 : 1 }"
+        :style="{ ...styleOf(el), background: el.bg, color: el.color, border: el.border, borderRadius: el.radius, fontSize: fontPx(el.font), opacity: el.enabled === false ? 0.55 : 1 }"
         @click="emitAction(el)"
       >
         <span v-if="el.text" class="ds-el-text">{{ el.text }}</span>
@@ -42,7 +42,7 @@
 import { computed } from 'vue';
 import type { DemoDevice } from './devices';
 import type { PageState, DemoElement } from './layout';
-import { buildElements } from './layout';
+import { buildElements, screenBackground } from './layout';
 
 const props = withDefaults(
   defineProps<{
@@ -64,6 +64,7 @@ const emit = defineEmits<{
 const rootStyle = computed(() => ({
   width: `${Math.round(props.dev.width * props.scale)}px`,
   height: `${Math.round(props.dev.height * props.scale)}px`,
+  background: screenBackground(props.state),
 }));
 
 const elements = computed(() => buildElements(props.state, props.dev));
@@ -79,6 +80,11 @@ function styleOf(el: DemoElement): Record<string, string> {
     width: `${(x2 - x1) * s}px`,
     height: `${(y2 - y1) * s}px`,
   };
+}
+
+/** 元素字号以设备像素给出，渲染时同 bounds 一起按 scale 缩放 */
+function fontPx(font?: number, factor = 1): string | undefined {
+  return font ? `${Math.max(6, font * factor * props.scale)}px` : undefined;
 }
 
 function emitAction(el: DemoElement) {

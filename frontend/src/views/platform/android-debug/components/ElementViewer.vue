@@ -1,26 +1,12 @@
 <template>
   <div class="element-viewer">
-    <!-- 设备选择器 -->
-    <div class="device-switcher">
-      <span class="switcher-label">当前操作设备：</span>
-      <a-radio-group
-        :value="activeDevice"
-        button-style="solid"
-        @change="(e) => $emit('update:activeDevice', e.target.value)"
-      >
-        <a-radio-button :value="1" :disabled="!online1">
-          设备 1 {{ online1 ? '✓' : '✗' }}
-        </a-radio-button>
-        <a-radio-button :value="2" :disabled="!online2">
-          设备 2 {{ online2 ? '✓' : '✗' }}
-        </a-radio-button>
-      </a-radio-group>
-    </div>
-
-    <a-row :gutter="16">
+    <div class="ev-grid">
       <!-- 左侧：XML 树 -->
-      <a-col :span="10">
-        <a-card title="📋 UI 层级树" size="small" :bordered="false" class="tree-card">
+      <div class="ev-col">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-indigo"><ApartmentOutlined />UI 层级树</span>
+          </template>
           <template #extra>
             <a-button type="primary" size="small" :loading="dumping" :disabled="!currentOnline" @click="dump">
               <template #icon><ReloadOutlined /></template>
@@ -58,23 +44,26 @@
               <a-statistic
                 title="节点总数"
                 :value="summary.total"
-                :value-style="{ fontSize: '16px', color: '#1890ff' }"
+                :value-style="{ fontSize: '16px', color: 'var(--hue-blue-text)' }"
               />
             </a-col>
             <a-col :span="12">
               <a-statistic
                 title="可点击"
                 :value="summary.clickable"
-                :value-style="{ fontSize: '16px', color: '#52c41a' }"
+                :value-style="{ fontSize: '16px', color: 'var(--hue-green-text)' }"
               />
             </a-col>
           </a-row>
         </a-card>
-      </a-col>
+      </div>
 
       <!-- 右侧：属性面板 -->
-      <a-col :span="14">
-        <a-card title="📝 节点属性" size="small" :bordered="false" class="attr-card">
+      <div class="ev-col">
+        <a-card size="small" class="theme-card">
+          <template #title>
+            <span class="sec-title tint-blue"><ProfileOutlined />节点属性</span>
+          </template>
           <template #extra>
             <a-button v-if="node" size="small" type="primary" @click="copySelector">
               <template #icon><CopyOutlined /></template>
@@ -118,17 +107,13 @@
               </a-descriptions-item>
             </a-descriptions>
 
-            <a-divider>🎯 Selector 生成器</a-divider>
+            <a-divider><AimOutlined class="divider-icon" />Selector 生成器</a-divider>
             <a-alert
               message="以下是根据节点属性自动生成的 uiautomator2 定位代码"
               type="info"
               show-icon
               style="margin-bottom: 12px"
-            >
-              <template #icon>
-                <InfoCircleOutlined style="color: #1890ff" />
-              </template>
-            </a-alert>
+            />
             <a-textarea
               :value="selector"
               :rows="10"
@@ -138,15 +123,15 @@
           </div>
           <a-empty v-else description="选择一个节点查看属性" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
         </a-card>
-      </a-col>
-    </a-row>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { message, Empty } from 'ant-design-vue';
-import { ReloadOutlined, CopyOutlined, InfoCircleOutlined } from '@ant-design/icons-vue';
+import { AimOutlined, ApartmentOutlined, ReloadOutlined, CopyOutlined, ProfileOutlined } from '@ant-design/icons-vue';
 import { useAndroidDemo } from '../demo/store';
 
 const props = defineProps<{
@@ -211,16 +196,16 @@ function dump() {
   window.setTimeout(() => {
     const res = demo.dump(currentDevice.value);
     summary.value = { total: res.summary.total, clickable: res.summary.clickable };
+    dumping.value = false;
     if (res.tree) {
       const { tree, map } = buildTree(res.tree);
       treeData.value = [tree];
       nodeMap.value = map;
       selectedKeys.value = [];
       expandedKeys.value = [tree.key];
+      emit('select', []);
       message.success('UI 树已刷新（演示）');
-      dumping.value = false;
     } else {
-      dumping.value = false;
       message.error('Dump 失败');
     }
   }, 350);
@@ -256,14 +241,17 @@ function filterTree(nodes: any[], kw: string): any[] {
     .filter(Boolean);
 }
 
-function highlightMatch(title: string): string {
-  if (!search.value) return title;
-  const re = new RegExp(`(${escapeRegex(search.value)})`, 'gi');
-  return title.replace(re, '<mark>$1</mark>');
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function highlightMatch(title: string): string {
+  if (!search.value) return escapeHtml(title);
+  const re = new RegExp(`(${search.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  return title
+    .split(re)
+    .map((part, i) => (i % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)))
+    .join('');
 }
 
 function onSelect(keys: string[]) {
@@ -295,59 +283,37 @@ function fmtBounds(b: number[]): string {
 
 <style scoped lang="less">
 .element-viewer {
-  padding: 20px;
+  padding: 16px;
 }
 
-.device-switcher {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
-  border-radius: 8px;
-  border-left: 4px solid #2196f3;
-
-  .switcher-label {
-    font-weight: 500;
-    color: #1976d2;
-  }
+/* 按标签区实际宽度自动排成一列或两列（单屏时更宽） */
+.ev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
 }
 
-.tree-card,
-.attr-card {
-  border: 1px solid #e8e8e8;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+.ev-col {
+  min-width: 0;
+}
 
-  :deep(.ant-card-head) {
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-    border-bottom: 2px solid #1890ff;
-    min-height: 42px;
-    padding: 0 16px;
-
-    .ant-card-head-title {
-      font-weight: 600;
-      font-size: 14px;
-      padding: 10px 0;
-    }
-  }
-
-  :deep(.ant-card-body) {
-    padding: 16px;
-  }
+.divider-icon {
+  margin-right: 6px;
+  color: var(--hue-red-text);
 }
 
 .tree-wrapper {
   max-height: 480px;
   overflow: auto;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--border-light);
   border-radius: 6px;
   padding: 12px;
-  background: #fafafa;
+  background: var(--bg-card-alt);
 
   :deep(mark) {
-    background: #ffe58f;
+    background: rgba(var(--hue-orange-rgb), 0.3);
+    color: inherit;
     padding: 1px 3px;
     border-radius: 2px;
   }
@@ -362,7 +328,7 @@ function fmtBounds(b: number[]): string {
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   font-size: 13px;
   line-height: 1.6;
-  background: #f5f5f5;
-  border: 1px solid #d9d9d9;
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border-input);
 }
 </style>

@@ -82,7 +82,7 @@
     .section-name {
       font-weight: 600;
       margin-bottom: 4px;
-      color: var(--vben-text-primary);
+      color: var(--text-primary);
     }
 
     ul {
@@ -94,7 +94,7 @@
         font-size: 13px;
 
         strong {
-          color: var(--vben-error);
+          color: var(--hue-red-text);
         }
       }
     }

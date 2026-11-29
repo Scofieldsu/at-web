@@ -3,21 +3,21 @@
 @simple-prefix-cls: ~'@{namespace}-simple-menu';
 @prefix-cls: ~'@{namespace}-menu';
 
-// ── Linear 风格配色 ──────────────────────────────────────
-// 浅色侧边栏（Slate 100 蓝灰） + 极细边框 + 紫蓝点缀
-@sidebar-bg: #f1f5f9;                 // Linear 侧边栏底色（Slate 100 蓝灰）
-@sidebar-border: rgba(0,0,0,0.06);    // 极细半透明边框
-@parent-bg: #e2e8f0;                  // 一级菜单背景（Slate 200，比浅灰底略深）
-@parent-text: #18181b;                // 一级菜单文字（近黑）
-@parent-text-hover: #18181b;          // 悬停近黑
-@child-text: #71717a;                 // 子菜单文字（中灰）
-@child-text-hover: #3f3f46;           // 悬停加深
-@hover-bg: rgba(0,0,0,0.04);          // 悬停底色（半透明）
-@active-bg: rgba(99, 102, 241, 0.12); // 激活底色（紫蓝 12% 透明）
-@active-text: #6366f1;                // 激活文字（Indigo 500）
-@active-bar: #6366f1;                 // 激活左侧指示条（Indigo 500）
-@icon-color: #9ca3af;                 // 图标默认（浅灰）
-@icon-parent: #71717a;                // 父菜单图标
+// ── 配色：全部取自主题令牌（design/themes） ─────────────────
+// 侧边栏底色由 updateSidebarBgColor 按主题写入 --sider-dark-bg-color
+@sidebar-bg: var(--sider-dark-bg-color);
+@sidebar-border: rgba(var(--fg-rgb), 0.06); // 极细半透明边框
+@parent-bg: rgba(var(--fg-rgb), 0.06);       // 一级菜单背景（比侧边栏底略深）
+@parent-text: var(--text-primary);           // 一级菜单文字
+@parent-text-hover: var(--text-primary);
+@child-text: var(--text-secondary);          // 子菜单文字
+@child-text-hover: var(--text-primary);
+@hover-bg: rgba(var(--fg-rgb), 0.04);        // 悬停底色（半透明）
+@active-bg: var(--bg-active);                // 激活底色
+@active-text: var(--accent);                 // 激活文字
+@active-bar: var(--menu-indicator);          // 激活左侧指示条
+@icon-color: var(--text-muted);              // 图标默认
+@icon-parent: var(--text-secondary);         // 父菜单图标
 
 // ── 浅色垂直菜单 ────────────────────────────────────────
 .@{prefix-cls} {
@@ -137,10 +137,9 @@
   }
 }
 
-// ── 内容区背景：Linear 风格浅灰 ────────────────────────────
-// 浅色侧边栏配浅灰内容区，层次分明
+// ── 内容区背景：跟随主题的页面底色 ────────────────────────────
 .@{namespace}-layout-content,
 .@{namespace}-page-wrapper,
 .@{namespace}-page-wrapper-content {
-  background-color: #fafafa;
+  background-color: var(--bg-page);
 }

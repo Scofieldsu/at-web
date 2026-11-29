@@ -238,22 +238,23 @@ colorPrimary: '#dc2626',  // Red 600
 
 ## 🔧 完整 Token 列表位置
 
-在 `src/App.vue` 里搜索对应关键字：
+在 `src/logics/theme/antdTheme.ts` 里搜索对应关键字。`baseToken` / `baseComponents` 是三套主题共用的尺寸，
+`sky`（晴空）/ `obsidian`（曜石）/ `ink`（水墨）各自只定义颜色；业务样式用的 CSS 变量在 `src/design/themes/`。
 
-| 想改的内容 | 搜索关键字 | 行数范围 |
-|-----------|-----------|---------|
-| 主色 | `colorPrimary` | ~27 |
-| 字号 | `fontSize` | ~34 |
-| 控件高度 | `controlHeight` | ~42 |
-| 圆角 | `borderRadius` | ~48 |
-| 间距 | `padding` | ~56 |
-| 阴影 | `boxShadow` | ~69 |
-| 表格 | `Table:` | ~75 |
-| 表单 | `Form:` | ~84 |
-| 按钮 | `Button:` | ~91 |
-| 输入框 | `Input:` | ~98 |
-| 卡片 | `Card:` | ~104 |
-| 菜单 | `Menu:` | ~113 |
+| 想改的内容 | 搜索关键字 |
+|-----------|-----------|
+| 主色 | `colorPrimary` |
+| 字号 | `fontSize` |
+| 控件高度 | `controlHeight` |
+| 圆角 | `borderRadius` |
+| 间距 | `padding` |
+| 阴影 | `boxShadow` |
+| 表格 | `Table:` |
+| 表单 | `Form:` |
+| 按钮 | `Button:` |
+| 输入框 | `Input:` |
+| 卡片 | `Card:` |
+| 菜单 | `Menu:` |
 
 ---
 
@@ -263,7 +264,7 @@ colorPrimary: '#dc2626',  // Red 600
 
 ```bash
 cd <at-web 项目根目录>/frontend
-git checkout src/App.vue
+git checkout src/logics/theme/antdTheme.ts
 pnpm build
 ```
 
@@ -282,8 +283,8 @@ A: Design Token 是全局的。单页面定制要用 CSS 覆盖
 **Q: Token 和之前改的 menu-theme.less 冲突了？**  
 A: CSS 优先级更高，menu-theme.less 会覆盖 Token。如果想让 Token 生效，删掉 LESS 里对应的规则
 
-**Q: 深色主题下 Token 不生效？**  
-A: `darkTheme` 的优先级更高。要改深色下的效果，需要在 `useDarkModeTheme()` 里调整
+**Q: 深色（曜石）/ 水墨主题下 Token 不生效？**  
+A: 每套主题的颜色单独定义：antd 组件改 `antdTheme.ts` 里对应主题的配置，自定义样式改 `src/design/themes/<主题>.less`
 
 ---
 

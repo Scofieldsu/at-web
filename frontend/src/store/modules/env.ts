@@ -24,7 +24,7 @@ export const useEnvStore = defineStore({
       return state.envs;
     },
     getEnvLabel(state): string {
-      return state.env === 'dev' ? '开发环境' : '生产环境';
+      return state.env === 'dev' ? '开发环境 dev' : '生产环境 prod';
     },
     getEnvTagType(state): 'primary' | 'warn' {
       return state.env === 'dev' ? 'primary' : 'warn';
@@ -49,7 +49,7 @@ export const useEnvStore = defineStore({
       }
     },
     /**
-     * 切换当前环境 — 写入服务端 config/env.json 的 current，
+     * 切换当前环境 — 写入服务端本机配置 var/config/env.json 的 current，
      * 成功后立即更新本地环境标签，无需刷新。
      */
     async switchEnv(env: string) {

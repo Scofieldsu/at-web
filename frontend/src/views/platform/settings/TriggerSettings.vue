@@ -10,22 +10,29 @@
       <p>Cron 表达式示例：<code>0 2 * * *</code>（每天凌晨 2 点）、<code>0 1 * * 0</code>（每周日凌晨 1 点）</p>
     </HelpPanel>
 
+    <div class="status-bar">
+      <span class="stat">
+        <span class="dot" :class="{ ok: form.enabled }" />自动触发
+        <span v-if="form.enabled">已开启</span>
+        <span v-else class="warn-text">未开启</span>
+      </span>
+      <span class="stat">触发：{{ triggerText }}</span>
+      <span class="stat">用例：{{ FILTER_LABEL[form.caseFilterMode] }}</span>
+      <span class="stat">
+        机器：{{ STRATEGY_LABEL[form.machineStrategy] }} · 重试 {{ form.retryTimes }} 次 · 超时
+        {{ form.timeout }} 分钟
+      </span>
+      <span v-if="dirty" class="stat warn-text">有未保存的修改</span>
+      <span class="grow" />
+      <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
+        <SaveOutlined />保存
+      </a-button>
+    </div>
+
     <a-card class="theme-card">
       <template #title>
-        <div class="hdr">
-          <span class="sec-title tint-indigo"><ThunderboltOutlined />自动触发</span>
-          <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
-            保存
-          </a-button>
-        </div>
+        <span class="sec-title tint-indigo"><ThunderboltOutlined />自动触发</span>
       </template>
-
-      <a-alert
-        class="mb-3"
-        type="info"
-        show-icon
-        message="配置触发条件、用例筛选规则和执行机器。满足触发条件时自动启动测试。"
-      />
 
       <a-form layout="vertical" class="compact-form">
         <a-form-item label="启用自动触发">
@@ -173,11 +180,12 @@
 </template>
 
 <script lang="ts" setup>
-  import { reactive, ref } from 'vue';
+  import { computed, reactive, ref } from 'vue';
   import { message } from 'ant-design-vue';
   import {
     CloudServerOutlined,
     FilterOutlined,
+    SaveOutlined,
     ThunderboltOutlined,
     UpOutlined,
     DownOutlined,
@@ -219,6 +227,30 @@
   ];
 
   const form = reactive<FormData>(loadSettings());
+
+  const TRIGGER_LABEL: Record<string, string> = {
+    new_build: '新版本构建',
+    schedule: '定时',
+    manual: '手动',
+  };
+  const FILTER_LABEL: Record<FormData['caseFilterMode'], string> = {
+    tags: '按标签',
+    expression: '表达式',
+    all: '全部',
+  };
+  const STRATEGY_LABEL: Record<FormData['machineStrategy'], string> = {
+    fixed: '固定机器',
+    priority: '优先级队列',
+    load_balance: '负载均衡',
+  };
+
+  const triggerText = computed(
+    () =>
+      form.triggers
+        .map((t) => (t === 'schedule' ? `定时（${form.scheduleExpression}）` : TRIGGER_LABEL[t] || t))
+        .join('、') || '未选择',
+  );
+  const dirty = computed(() => JSON.stringify(form) !== originalData.value);
 
   function loadSettings(): FormData {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -294,36 +326,29 @@
 </script>
 
 <style lang="less" scoped>
-  .trigger-settings {
-    .hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
+  @import './layout.less';
 
+  .outline-buttons();
+
+  .trigger-settings {
     .compact-form {
       :deep(.ant-form-item) {
         margin-bottom: 16px;
       }
     }
 
-    .hint {
-      margin-top: 4px;
-      font-size: 12px;
-      color: var(--vben-text-tertiary);
-    }
-
     .priority-list {
-      border: 1px solid var(--vben-border);
-      border-radius: 4px;
-      padding: 8px;
+      max-width: 560px;
+      padding: 4px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
     }
 
     .priority-item {
       display: flex;
       align-items: center;
       padding: 8px;
-      border-bottom: 1px solid var(--vben-border-light);
+      border-bottom: 1px solid var(--border-light);
 
       &:last-child {
         border-bottom: none;
@@ -337,8 +362,8 @@
       width: 24px;
       height: 24px;
       margin-right: 12px;
-      background: var(--vben-primary-bg);
-      color: var(--vben-primary);
+      background: rgba(var(--accent-rgb), 0.12);
+      color: var(--accent);
       border-radius: 50%;
       font-size: 12px;
       font-weight: 600;

@@ -1,11 +1,17 @@
 <template>
-  <div class="env-grid">
-      <!-- 安装测试版本（左上） -->
-      <a-card class="theme-card env-cell env-install">
+  <div class="page env-page">
+    <!-- 左列：安装测试版本 + Agent 上线（与右列各自独立，不共用行高） -->
+    <div class="env-col">
+      <a-card class="theme-card env-cell">
         <template #title><span class="sec-title tint-blue"><DownloadOutlined />安装测试版本</span></template>
+        <template #extra>
+          <a-tooltip :title="planTip">
+            <router-link to="/test/params" class="plan-link">默认取自测试参数 →</router-link>
+          </a-tooltip>
+        </template>
         <a-form label-align="left" :label-col="{ style: { width: '96px' } }">
           <a-form-item label="平台">
-            <a-select v-model:value="rpa.platform" placeholder="选择平台" style="width: 100%">
+            <a-select v-model:value="install.platform" placeholder="选择平台" style="width: 100%">
               <a-select-option value="platform_a">平台A (platform_a)</a-select-option>
               <a-select-option value="platform_b">平台B (platform_b)</a-select-option>
               <a-select-option value="platform_c">平台C (platform_c)</a-select-option>
@@ -14,7 +20,7 @@
           </a-form-item>
           <a-form-item label="版本">
             <a-auto-complete
-              v-model:value="rpa.version"
+              v-model:value="install.version"
               :options="versionOptions"
               :filter-option="false"
               placeholder="选择或输入版本，如 2.0.1.2"
@@ -28,25 +34,29 @@
             </a-auto-complete>
           </a-form-item>
           <a-form-item label="安装类型">
-            <a-select v-model:value="rpa.install_type" placeholder="选择安装类型" style="width: 100%">
+            <a-select v-model:value="install.install_type" placeholder="选择安装类型" style="width: 100%">
               <a-select-option value="main">main</a-select-option>
               <a-select-option value="full">full</a-select-option>
             </a-select>
           </a-form-item>
           <a-form-item label="下载地址">
-            <a-input v-model:value="rpa.download_url" placeholder="可选，留空则按照平台及版本下载" />
+            <a-input v-model:value="install.download_url" placeholder="可选，留空则按照平台及版本下载" />
           </a-form-item>
           <a-form-item label="目标机器">
-            <a-input v-model:value="rpa.target_machine" placeholder="可选" />
+            <MachineSelect v-model:value="install.target_machine" placeholder="可选，留空在本机安装" style="width: 100%" />
           </a-form-item>
-          <a-button type="primary" :loading="installing" @click="installRpa">安装测试版本</a-button>
+          <a-button type="primary" :loading="installing" @click="installVersion">安装测试版本</a-button>
         </a-form>
-        <pre v-if="rpaResult" class="json">{{ rpaResult }}</pre>
+        <ActionResult v-if="installResult" v-bind="installResult" @close="installResult = null" />
       </a-card>
 
-      <!-- Agent 上线（左下） -->
-      <a-card class="theme-card env-cell env-agent">
+      <a-card class="theme-card env-cell">
         <template #title><span class="sec-title tint-green"><PoweroffOutlined />Agent 上线</span></template>
+        <template #extra>
+          <a-tooltip :title="planTip">
+            <router-link to="/test/params" class="plan-link">默认取自测试参数 →</router-link>
+          </a-tooltip>
+        </template>
         <a-form label-align="left" :label-col="{ style: { width: '96px' } }">
           <a-form-item label="平台">
             <a-select v-model:value="agent.platform" placeholder="选择平台" style="width: 100%">
@@ -79,20 +89,29 @@
           </a-form-item>
           <a-button type="primary" :loading="onlining" @click="onlineAgent">上线</a-button>
         </a-form>
-        <pre v-if="agentResult" class="json">{{ agentResult }}</pre>
+        <ActionResult v-if="agentResult" v-bind="agentResult" @close="agentResult = null" />
       </a-card>
+    </div>
 
-      <!-- 创建浏览器用户（右上） -->
-      <a-card class="theme-card env-cell env-create">
+    <!-- 右列：创建浏览器用户 + 已创建用户 -->
+    <div class="env-col">
+      <a-card class="theme-card env-cell">
         <template #title>
           <div class="hdr">
             <span class="sec-title tint-orange"><UserAddOutlined />创建浏览器用户</span>
           </div>
         </template>
-        <a-alert type="info" :closable="false" show-icon style="margin-bottom: 14px" message="启动 Chrome 浏览器实例并自动登录（凭证模式读 accounts.yaml 的端口+密码自动填入；扫码模式弹二维码人工扫码）。">
+        <a-alert type="info" :closable="false" show-icon style="margin-bottom: 14px">
           <template #icon>
             <!-- 与模拟中控页提示同款：info 蓝感叹号（conn-tip-icon 视觉） -->
-            <ExclamationCircleOutlined style="color: var(--info-color, #0090ff); font-size: 13px" />
+            <ExclamationCircleOutlined style="color: var(--hue-blue-text); font-size: 13px" />
+          </template>
+          <template #message>
+            <ul class="create-tips">
+              <li>启动 Chrome 浏览器实例并自动登录</li>
+              <li>凭证模式读 <code>accounts.yaml</code> 的端口和密码自动填入；扫码模式弹二维码人工扫码</li>
+              <li>创建的用户在服务器上，可以在服务器的浏览器上进行下一步操作</li>
+            </ul>
           </template>
         </a-alert>
 
@@ -104,6 +123,9 @@
               <a-select-option value="platform_c">平台C (platform_c)</a-select-option>
               <a-select-option value="platform_d">平台D (platform_d)</a-select-option>
             </a-select>
+            <div class="muted">
+              移动端平台请到「<router-link to="/prepare/android-debug">Android 设备</router-link>」页连接 Android 设备后操作。
+            </div>
           </a-form-item>
           <a-form-item label="数量">
             <a-input-number v-model:value="form.count" :min="1" :max="50" style="width: 100%" />
@@ -132,13 +154,9 @@
           </a-form-item>
         </a-form>
 
-        <pre v-if="createResult" class="json">{{ createResult }}</pre>
+        <ActionResult v-if="createResult" v-bind="createResult" @close="createResult = null" />
       </a-card>
 
-      <!-- 分隔竖线 -->
-      <div class="env-vline"></div>
-
-      <!-- 已创建用户列表（右下） -->
       <a-card class="theme-card env-cell env-users">
         <template #title>
           <div class="hdr">
@@ -182,6 +200,7 @@
           </template>
         </a-table>
       </a-card>
+    </div>
   </div>
 </template>
 
@@ -191,9 +210,59 @@
   import { message } from 'ant-design-vue';
   import { DownloadOutlined, ExclamationCircleOutlined, PoweroffOutlined, UserAddOutlined, UsergroupAddOutlined } from '@ant-design/icons-vue';
   import http from '@/api/platform/http';
+  import ActionResult from './components/ActionResult.vue';
+  import MachineSelect from './components/MachineSelect.vue';
+  import { platformName } from './settings/common';
 
-  // ── RPA 安装 ──────────────────────────────────────────
-  const rpa = ref<any>({
+  // ── 执行结果摘要 ──────────────────────────────────────
+  interface ResultView {
+    ok: boolean;
+    warn?: boolean;
+    title: string;
+    lines: string[];
+    raw: unknown;
+  }
+  type Step = { step?: string; success?: boolean; detail?: unknown };
+
+  function detailText(d: unknown) {
+    if (d === undefined || d === null || d === '') return '';
+    const s = typeof d === 'string' ? d : JSON.stringify(d);
+    return `（${s.length > 160 ? `${s.slice(0, 160)}…` : s}）`;
+  }
+
+  /** 安装的 steps：列出失败的步骤，再给总步数和停在哪一步 */
+  function stepLines(steps: unknown, ok: boolean): string[] {
+    const list = (Array.isArray(steps) ? steps : []) as Step[];
+    const bad = list.filter((s) => s.success === false);
+    const lines = bad.slice(0, 3).map((s) => `失败：${s.step || '-'}${detailText(s.detail)}`);
+    if (bad.length > 3) lines.push(`另有 ${bad.length - 3} 条，见原始返回`);
+    if (list.length) {
+      const last = list[list.length - 1]?.step;
+      lines.push(`共 ${list.length} 步${!ok && last ? `，停在「${last}」` : ''}`);
+    }
+    return lines;
+  }
+
+  // ── 测试参数（默认值来源，与测试参数页同一接口） ─────────
+  const planData = ref<Record<string, any>>({});
+  const planEnv = ref('');
+  const planTip = computed(
+    () => `字段默认带入「测试参数」${planEnv.value ? `（${planEnv.value} 环境）` : ''}里该平台的值，这里改了不会写回`,
+  );
+  const planOf = (platform: string): Record<string, string> => planData.value[platform] || {};
+
+  async function loadPlan() {
+    try {
+      const { data } = await http.get('/plan/');
+      planData.value = data?.plan || {};
+      planEnv.value = data?.env || '';
+    } catch {
+      planData.value = {};
+    }
+  }
+
+  // ── 测试版本安装 ──────────────────────────────────────
+  const install = ref<any>({
     platform: 'platform_a',
     version: '',
     install_type: 'main',
@@ -201,17 +270,33 @@
     target_machine: '',
   });
   const installing = ref(false);
-  const rpaResult = ref('');
+  const installResult = ref<ResultView | null>(null);
+
+  const INSTALL_PLAN_DEFAULTS = { install_type: 'main', download_url: '', target_machine: '' };
+  type InstallPlanKey = keyof typeof INSTALL_PLAN_DEFAULTS;
+  // 上次从测试参数写入的值：字段仍等于它说明没手动改过，切平台时换成新平台的值；手动改过的保留
+  const installApplied: Partial<Record<InstallPlanKey, string>> = {};
+
+  function applyPlanToInstall() {
+    const p = planOf(install.value.platform);
+    install.value.version = p.version || '';
+    for (const k of Object.keys(INSTALL_PLAN_DEFAULTS) as InstallPlanKey[]) {
+      const last = installApplied[k] ?? INSTALL_PLAN_DEFAULTS[k];
+      if ((install.value[k] ?? '') !== last) continue;
+      install.value[k] = p[k] || INSTALL_PLAN_DEFAULTS[k];
+      installApplied[k] = install.value[k];
+    }
+  }
 
   const versionOptions = ref<{ value: string }[]>([]);
   const versionsLoading = ref(false);
 
   async function loadVersions() {
-    if (!rpa.value.platform) return;
+    if (!install.value.platform) return;
     versionsLoading.value = true;
     try {
       const { data } = await http.get('/env/versions', {
-        params: { platform: rpa.value.platform },
+        params: { platform: install.value.platform },
       });
       const versions: string[] = data.versions || [];
       versionOptions.value = versions.map((v) => ({ value: v }));
@@ -228,26 +313,46 @@
   }
 
   watch(
-    () => rpa.value.platform,
+    () => install.value.platform,
     () => {
-      rpa.value.version = '';
       versionOptions.value = [];
+      applyPlanToInstall();
       loadVersions();
     },
   );
 
-  async function installRpa() {
-    if (!rpa.value.platform || !rpa.value.version) {
+  async function installVersion() {
+    if (!install.value.platform || !install.value.version) {
       message.warning('平台和版本为必填');
       return;
     }
     installing.value = true;
+    const req = { ...install.value };
+    const target = req.target_machine ? `目标 ${req.target_machine}` : '本机';
+    const head = `${platformName(req.platform)} ${req.version} · ${req.install_type} · ${target}`;
     try {
-      const { data } = await http.post('/env/install-rpa', rpa.value);
-      rpaResult.value = JSON.stringify(data, null, 2);
-      data.success ? message.success('测试版本安装成功') : message.error(data.error || '安装失败');
+      const { data } = await http.post('/env/install-rpa', req);
+      const ok = !!data.success;
+      installResult.value = {
+        ok,
+        title: ok ? '测试版本安装成功' : '安装失败',
+        lines: [
+          head,
+          ...(ok && data.version ? [`安装后版本 ${data.version}`] : []),
+          ...(!ok && data.error ? [String(data.error)] : []),
+          ...stepLines(data.steps, ok),
+        ],
+        raw: data,
+      };
+      ok ? message.success('测试版本安装成功') : message.error(data.error || '安装失败');
     } catch (e: any) {
-      rpaResult.value = JSON.stringify(e.response?.data || { error: String(e) }, null, 2);
+      const body = e.response?.data || { error: String(e) };
+      installResult.value = {
+        ok: false,
+        title: '安装失败',
+        lines: [head, ...(body.error ? [String(body.error)] : []), ...stepLines(body.steps, false)],
+        raw: body,
+      };
       message.error(e.response?.data?.error || '安装请求失败');
     } finally {
       installing.value = false;
@@ -257,7 +362,7 @@
   // ── Agent 上线 ────────────────────────────────────────
   const agent = ref<any>({ platform: 'platform_a', shop: '', agent: '' });
   const onlining = ref(false);
-  const agentResult = ref('');
+  const agentResult = ref<ResultView | null>(null);
   const planOptions = ref<any>({});
 
   const agentShopList = computed(() =>
@@ -285,13 +390,14 @@
     }
   }
 
-  watch(
-    () => agent.value.platform,
-    () => {
-      agent.value.shop = '';
-      agent.value.agent = '';
-    },
-  );
+  /** 测试参数里该平台的店铺 / agent */
+  function applyPlanToAgent() {
+    const p = planOf(agent.value.platform);
+    agent.value.shop = p.shop || '';
+    agent.value.agent = p.agent || '';
+  }
+
+  watch(() => agent.value.platform, applyPlanToAgent);
 
   async function onlineAgent() {
     if (!agent.value.platform || !agent.value.shop || !agent.value.agent) {
@@ -299,12 +405,25 @@
       return;
     }
     onlining.value = true;
+    const head = `${platformName(agent.value.platform)} · ${agent.value.shop} · ${agent.value.agent}`;
     try {
       const { data } = await http.post('/env/online-agent', agent.value);
-      agentResult.value = JSON.stringify(data, null, 2);
-      data.success ? message.success('上线成功') : message.error(data.error || '上线失败');
+      const ok = !!data.success;
+      agentResult.value = {
+        ok,
+        title: ok ? '上线成功' : '上线失败',
+        lines: [head, ...(!ok && data.error ? [String(data.error)] : []), ...stepLines(data.steps, ok)],
+        raw: data,
+      };
+      ok ? message.success('上线成功') : message.error(data.error || '上线失败');
     } catch (e: any) {
-      agentResult.value = JSON.stringify(e.response?.data || { error: String(e) }, null, 2);
+      const body = e.response?.data || { error: String(e) };
+      agentResult.value = {
+        ok: false,
+        title: '上线失败',
+        lines: [head, ...(body.error ? [String(body.error)] : []), ...stepLines(body.steps, false)],
+        raw: body,
+      };
       message.error(e.response?.data?.error || '上线请求失败');
     } finally {
       onlining.value = false;
@@ -324,7 +443,7 @@
   });
 
   const creating = ref(false);
-  const createResult = ref('');
+  const createResult = ref<ResultView | null>(null);
 
   const users = ref<any[]>([]);
   const loadingUsers = ref(false);
@@ -357,7 +476,7 @@
       return;
     }
     creating.value = true;
-    createResult.value = '';
+    createResult.value = null;
     try {
       const payload: any = {
         platform: form.platform,
@@ -367,7 +486,16 @@
       if (form.login_mode === 'qr') payload.start_port = form.start_port;
 
       const { data } = await http.post('/env/create-users', payload, { timeout: 900000 });
-      createResult.value = JSON.stringify(data, null, 2);
+      const created = (data.users || []).map((u: { port: number }) => u.port).join('、');
+      createResult.value = {
+        ok: !!data.success,
+        title: data.success ? `成功创建 ${data.users?.length || 0} 个用户` : '创建失败',
+        lines: [
+          ...(created ? [`端口：${created}`] : []),
+          ...(!data.success && data.error ? [String(data.error)] : []),
+        ],
+        raw: data,
+      };
       if (data.success) {
         message.success(`成功创建 ${data.users?.length || 0} 个用户`);
         await loadUsers();
@@ -376,7 +504,12 @@
       }
     } catch (e: any) {
       const body = e.response?.data || { error: String(e) };
-      createResult.value = JSON.stringify(body, null, 2);
+      createResult.value = {
+        ok: false,
+        title: '创建失败',
+        lines: body.error ? [String(body.error)] : [],
+        raw: body,
+      };
       message.error(body.error || '创建请求失败');
     } finally {
       creating.value = false;
@@ -401,34 +534,39 @@
     }
   }
 
-  onMounted(() => {
-    loadVersions();
-    loadAgentOptions();
+  onMounted(async () => {
     loadUsers();
+    loadAgentOptions();
+    // 先拿到测试参数再填默认值
+    await loadPlan();
+    applyPlanToInstall();
+    applyPlanToAgent();
+    loadVersions();
   });
 </script>
 
 <style scoped>
-/* 左右功能区布局：左列略窄（安装/Agent），右列略宽（创建/列表），中间 1px 分隔线贯穿到底 */
-.env-grid {
+.page {
+  padding: 16px;
+}
+/* 左列略窄（安装/Agent），右列略宽（创建/列表）；两列各自从上往下排，互不对齐行高 */
+.env-page {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) 1px minmax(0, 7fr);
-  grid-template-rows: auto auto;
-  column-gap: 24px;
-  row-gap: 16px;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px;
   align-items: start;
 }
-/* 中间竖向分隔线：作为独立列贯穿两行，直达底部 */
-.env-vline {
-  grid-area: 1 / 2 / 3 / 3;
-  width: 1px;
-  height: 100%;
-  background: var(--border-color);
+.env-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
-.env-install { grid-area: 1 / 1; }
-.env-agent   { grid-area: 2 / 1; }
-.env-create  { grid-area: 1 / 3; }
-.env-users   { grid-area: 2 / 3; }
+@media (max-width: 1100px) {
+  .env-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* 表单控件宽度收窄：下拉/输入/数字框等以适合尺寸为主，不撑满整卡 */
 .env-cell :deep(.ant-form-item-control-input-content) {
   max-width: 340px;
@@ -436,6 +574,10 @@
 /* 已创建用户的筛选下拉保持窄宽度 */
 .env-users .ant-select {
   max-width: 160px;
+}
+.plan-link {
+  font-size: 12px;
+  font-weight: normal;
 }
 .hdr {
   display: flex;
@@ -461,28 +603,31 @@
 .muted {
   color: var(--text-muted);
 }
+.create-tips {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+.create-tips li::marker {
+  color: var(--text-muted);
+}
+.create-tips code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(var(--fg-rgb), 0.06);
+  color: var(--text-primary);
+  font-size: 12px;
+}
 /* 在线/离线状态：与全系统语义色一致（绿 success / 红 error，浅色底不突兀） */
 .tag-online {
-  color: var(--success-color);
-  background: rgba(48, 164, 108, 0.12);
-  border-color: rgba(48, 164, 108, 0.35);
+  color: var(--hue-green-text);
+  background: rgba(var(--hue-green-rgb), 0.12);
+  border-color: rgba(var(--hue-green-rgb), 0.35);
 }
 .tag-offline {
-  color: var(--error-color);
-  background: rgba(229, 72, 77, 0.12);
-  border-color: rgba(229, 72, 77, 0.35);
-}
-.json {
-  background: #f5f6f8;
-  color: var(--text-primary);
-  padding: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  max-height: 280px;
-  overflow: auto;
-  font-size: var(--vben-font-size-sm);
-  white-space: pre-wrap;
-  margin: 12px 0 0 0;
-  line-height: 1.6;
+  color: var(--hue-red-text);
+  background: rgba(var(--hue-red-rgb), 0.12);
+  border-color: rgba(var(--hue-red-rgb), 0.35);
 }
 </style>

@@ -32,7 +32,7 @@
     </a-card>
 
     <!-- ② 压测参数 -->
-    <a-card class="theme-card" style="margin-top: 16px">
+    <a-card class="theme-card">
       <template #title>
         <div class="hdr">
           <span class="sec-title tint-indigo"><ControlOutlined />压测参数</span>
@@ -188,7 +188,7 @@
     </a-card>
 
     <!-- ③ 执行监控 -->
-    <a-card class="theme-card" style="margin-top: 16px">
+    <a-card class="theme-card">
       <template #title>
         <div class="hdr">
           <span class="sec-title tint-green"><LineChartOutlined />执行监控</span>
@@ -212,7 +212,7 @@
       </template>
 
       <div v-if="running" class="progress-row">
-        <a-progress :percent="progressPct" :stroke-color="{ '0%': '#818cf8', '100%': '#6366f1' }" style="flex: 1" />
+        <a-progress :percent="progressPct" :stroke-color="{ '0%': 'rgba(var(--accent-rgb), 0.55)', '100%': 'var(--accent)' }" style="flex: 1" />
         <span class="muted" style="font-size: 12px; white-space: nowrap; margin-left: 12px">
           {{ fmtDur(status.elapsed_seconds) }} / {{ fmtDur(status.config?.duration || 0) }}
         </span>
@@ -290,7 +290,7 @@
     </a-card>
 
     <!-- ④ 执行报告 -->
-    <a-card v-if="report" class="theme-card" style="margin-top: 16px">
+    <a-card v-if="report" class="theme-card">
       <template #title>
         <div class="hdr">
           <span class="sec-title tint-orange"><FileTextOutlined />执行报告</span>
@@ -314,7 +314,7 @@
     </a-card>
 
     <!-- ⑤ 历史记录 -->
-    <a-card class="theme-card" style="margin-top: 16px">
+    <a-card class="theme-card">
       <template #title>
         <div class="hdr">
           <span class="sec-title tint-blue"><HistoryOutlined />历史记录</span>
@@ -352,7 +352,7 @@
 
 <script lang="ts" setup>
   defineOptions({ name: 'Stress' });
-  import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue';
+  import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
   import {
     ThunderboltOutlined,
     ControlOutlined,
@@ -367,6 +367,8 @@
   } from '@ant-design/icons-vue';
   import { message } from 'ant-design-vue';
   import { useECharts } from '@/hooks/web/useECharts';
+  import { useRootSetting } from '@/hooks/setting/useRootSetting';
+  import { chartPalette } from '@/utils/themeColor';
   import http from '@/api/platform/http';
 
   const MODEL_TEXT: Record<string, string> = {
@@ -655,29 +657,34 @@
   const { setOptions: setLatencyOptions } = useECharts(latencyChartRef, 'default');
   const { setOptions: setHistOptions } = useECharts(histChartRef, 'default');
 
-  function chartColors() {
-    return { indigo: '#6366f1', blue: '#0090ff', orange: '#f76b15', red: '#e5484d', green: '#30a46c' };
-  }
+  // 图表颜色取自当前主题令牌，切换主题后重绘
+  const { getAppTheme } = useRootSetting();
+  watch(getAppTheme, () => {
+    nextTick(() => {
+      updateCharts();
+      renderHist();
+    });
+  });
 
   function updateCharts() {
     const pts = points.value.slice(-300);
     if (!pts.length) return;
     const x = pts.map((p) => `${p.t}s`);
-    const c = chartColors();
+    const c = chartPalette();
     setTpsOptions({
       grid: { left: 44, right: 16, top: 30, bottom: 24 },
       tooltip: { trigger: 'axis' },
       legend: { data: ['RPS', '并发'], top: 0, textStyle: { fontSize: 11 } },
-      xAxis: { type: 'category', data: x, axisLabel: { fontSize: 10, color: '#9ca3af' } },
+      xAxis: { type: 'category', data: x, axisLabel: { fontSize: 10, color: c.axis } },
       yAxis: [
-        { type: 'value', name: 'RPS', axisLabel: { fontSize: 10, color: '#9ca3af' }, splitLine: { lineStyle: { color: '#eef0f3' } } },
-        { type: 'value', name: '并发', axisLabel: { fontSize: 10, color: '#9ca3af' }, splitLine: { show: false } },
+        { type: 'value', name: 'RPS', axisLabel: { fontSize: 10, color: c.axis }, splitLine: { lineStyle: { color: c.split } } },
+        { type: 'value', name: '并发', axisLabel: { fontSize: 10, color: c.axis }, splitLine: { show: false } },
       ],
       series: [
         {
           name: 'RPS', type: 'line', data: pts.map((p) => p.rps), smooth: true, symbol: 'none',
-          lineStyle: { width: 2, color: c.indigo },
-          areaStyle: { color: 'rgba(99,102,241,0.12)' },
+          lineStyle: { width: 2, color: c.accent },
+          areaStyle: { color: `rgba(${c.accentRgb}, 0.12)` },
         },
         {
           name: '并发', type: 'line', yAxisIndex: 1, data: pts.map((p) => p.concurrency),
@@ -689,10 +696,10 @@
       grid: { left: 44, right: 16, top: 30, bottom: 24 },
       tooltip: { trigger: 'axis', valueFormatter: (v: any) => `${v} ms` },
       legend: { data: ['avg', 'p95', 'p99'], top: 0, textStyle: { fontSize: 11 } },
-      xAxis: { type: 'category', data: x, axisLabel: { fontSize: 10, color: '#9ca3af' } },
-      yAxis: { type: 'value', name: 'ms', axisLabel: { fontSize: 10, color: '#9ca3af' }, splitLine: { lineStyle: { color: '#eef0f3' } } },
+      xAxis: { type: 'category', data: x, axisLabel: { fontSize: 10, color: c.axis } },
+      yAxis: { type: 'value', name: 'ms', axisLabel: { fontSize: 10, color: c.axis }, splitLine: { lineStyle: { color: c.split } } },
       series: [
-        { name: 'avg', type: 'line', data: pts.map((p) => p.avg), smooth: true, symbol: 'none', lineStyle: { width: 2, color: c.indigo } },
+        { name: 'avg', type: 'line', data: pts.map((p) => p.avg), smooth: true, symbol: 'none', lineStyle: { width: 2, color: c.accent } },
         { name: 'p95', type: 'line', data: pts.map((p) => p.p95), smooth: true, symbol: 'none', lineStyle: { width: 1.5, color: c.orange } },
         { name: 'p99', type: 'line', data: pts.map((p) => p.p99), smooth: true, symbol: 'none', lineStyle: { width: 1.5, color: c.red } },
       ],
@@ -702,7 +709,7 @@
   function renderHist() {
     const r = report.value;
     if (!r?.histogram?.length) return;
-    const c = chartColors();
+    const c = chartPalette();
     const p95 = Number(r.p95) || 0;
     // 上限超过 P95 的分档标红，直观展示长尾
     const edges: Record<string, number> = {
@@ -717,15 +724,15 @@
           return `${p.name}<br/>请求数 ${p.value}（占比见柱高）`;
         },
       },
-      xAxis: { type: 'category', data: r.histogram.map((h: any) => h.label), axisLabel: { fontSize: 10, color: '#9ca3af' } },
-      yAxis: { type: 'value', name: '请求数', axisLabel: { fontSize: 10, color: '#9ca3af' }, splitLine: { lineStyle: { color: '#eef0f3' } } },
+      xAxis: { type: 'category', data: r.histogram.map((h: any) => h.label), axisLabel: { fontSize: 10, color: c.axis } },
+      yAxis: { type: 'value', name: '请求数', axisLabel: { fontSize: 10, color: c.axis }, splitLine: { lineStyle: { color: c.split } } },
       series: [
         {
           name: '分布', type: 'bar', barWidth: '55%',
           data: r.histogram.map((h: any) => ({
             value: h.count,
             itemStyle: {
-              color: (edges[h.label] || 0) > p95 ? c.red : c.indigo,
+              color: (edges[h.label] || 0) > p95 ? c.red : c.accent,
               borderRadius: [3, 3, 0, 0],
             },
           })),
@@ -755,6 +762,12 @@
 </script>
 
 <style scoped>
+.stress-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
 .hdr {
   display: flex;
   align-items: center;
@@ -777,11 +790,11 @@
 }
 .preset-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.14);
-  border-color: rgba(99, 102, 241, 0.4);
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.4);
 }
 .preset-card.recommended {
-  border-color: rgba(48, 164, 108, 0.5);
+  border-color: rgba(var(--hue-green-rgb), 0.5);
 }
 .preset-card.active {
   border-color: var(--accent);
@@ -874,13 +887,13 @@
   margin-top: 3px;
 }
 .tone-green {
-  color: var(--success-color);
+  color: var(--hue-green-text);
 }
 .tone-orange {
-  color: var(--warning-color);
+  color: var(--hue-orange-text);
 }
 .tone-red {
-  color: var(--error-color);
+  color: var(--hue-red-text);
 }
 
 /* 图表 */

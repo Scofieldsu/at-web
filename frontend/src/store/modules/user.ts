@@ -12,10 +12,10 @@ import { useI18n } from '@/hooks/web/useI18n';
 import { useMessage } from '@/hooks/web/useMessage';
 import { router } from '@/router';
 import { usePermissionStore } from '@/store/modules/permission';
+import { useEnvStore } from '@/store/modules/env';
 import { RouteRecordRaw } from 'vue-router';
 import { PAGE_NOT_FOUND_ROUTE } from '@/router/routes/basic';
 import { isArray } from '@/utils/is';
-import { clearSavedPassword } from '@/utils/loginCredentials';
 import { h } from 'vue';
 
 interface UserState {
@@ -121,6 +121,8 @@ export const useUserStore = defineStore({
           // 记录动态路由加载完成
           permissionStore.setDynamicAddedRoute(true);
         }
+        // 路由守卫只在首次建菜单时拉环境；登录流程已建好菜单，守卫不会再拉，这里补上
+        await useEnvStore().loadEnv();
 
         goHome && (await router.replace(userInfo?.homePath || PageEnum.BASE_HOME));
       }
@@ -159,8 +161,6 @@ export const useUserStore = defineStore({
       this.setToken(undefined);
       this.setSessionTimeout(false);
       this.setUserInfo(null);
-      // 退出到登录页：记住的用户名保留、已存密码清空，下次需重新输入
-      clearSavedPassword();
       if (goLogin) {
         // 直接回登陆页
         router.replace(PageEnum.BASE_LOGIN);

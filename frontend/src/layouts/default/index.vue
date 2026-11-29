@@ -1,7 +1,7 @@
 <template>
   <Layout :class="prefixCls" v-bind="lockEvents">
     <LayoutFeatures />
-    <LayoutHeader fixed />
+    <LayoutHeader v-if="getShowFullHeaderRef" fixed />
     <Layout :class="[layoutClass, `${prefixCls}-out`]">
       <LayoutSideBar v-if="getShowSidebar || getIsMobile" />
       <Layout :class="`${prefixCls}-main`">
@@ -67,7 +67,7 @@
     flex-direction: column;
     width: 100%;
     min-height: 100%;
-    background-color: @content-bg;
+    background-color: var(--bg-page);
 
     > .ant-layout {
       min-height: 100%;

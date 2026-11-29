@@ -1,10 +1,13 @@
 <template>
-  <div class="flow-page">
+  <div class="flow-page" :style="hueVars">
     <a-tabs class="flow-tabs" :activeKey="tab" destroy-inactive-tab-pane @change="onTabChange">
-      <a-tab-pane v-for="(item, index) in tabs" :key="item.key">
+      <a-tab-pane v-for="item in tabs" :key="item.key">
         <template #tab>
-          <span class="menu-chip" :class="chipClass(index)">
+          <span class="menu-chip">
             <component :is="item.icon" />{{ item.title }}
+            <a-tooltip v-if="dots?.[item.key]" :title="dots[item.key]!.title">
+              <span class="tab-dot" :class="dots[item.key]!.level"></span>
+            </a-tooltip>
           </span>
         </template>
         <component :is="item.view" />
@@ -17,6 +20,7 @@
   import type { Component } from 'vue';
   import { computed } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { moduleHueVars } from './moduleHue';
 
   export interface FlowTab {
     key: string;
@@ -25,29 +29,44 @@
     view: Component;
   }
 
-  const props = defineProps<{ tabs: FlowTab[] }>();
+  /** 标签右上角状态点：warn 表示有故障 / 任务在生效，bad 表示异常 */
+  export interface TabDot {
+    level: 'ok' | 'warn' | 'bad';
+    title: string;
+  }
+
+  const props = defineProps<{ tabs: FlowTab[]; dots?: Partial<Record<string, TabDot>> }>();
 
   const route = useRoute();
   const router = useRouter();
-  const chips = ['chip-a', 'chip-b', 'chip-c', 'chip-d'];
+
+  const hueVars = computed(() => moduleHueVars(route));
+
+  // 每个标签是一条带 meta.hub / meta.tab 的路由（router/routes/modules/platform.ts）；
+  // 找不到对应路由时退回 ?tab= 参数
+  function tabRoutePath(key: string) {
+    const hub = route.meta.hub;
+    if (!hub) return undefined;
+    return router.getRoutes().find((r) => r.meta.hub === hub && r.meta.tab === key)?.path;
+  }
 
   const tab = computed(() => {
-    const q = String(route.query.tab || '');
-    return props.tabs.some((item) => item.key === q) ? q : props.tabs[0]?.key || '';
+    const current = route.meta.tab || String(route.query.tab || '');
+    return props.tabs.some((item) => item.key === current) ? current : props.tabs[0]?.key || '';
   });
-
-  function chipClass(index: number) {
-    return chips[index % chips.length];
-  }
 
   function onTabChange(key: string | number) {
     const next = String(key);
     if (next === tab.value) return;
-    router.replace({ path: route.path, query: { ...route.query, tab: next } });
+    const { tab: _tab, ...query } = route.query;
+    const path = tabRoutePath(next);
+    router.push(path ? { path, query } : { path: route.path, query: { ...query, tab: next } });
   }
 </script>
 
 <style lang="less" scoped>
+  @import './module-tabs.less';
+
   .flow-page {
     padding: 16px;
 
@@ -60,97 +79,30 @@
     }
   }
 
-  .flow-tabs {
-    :deep(.ant-tabs-nav) {
-      margin-bottom: 12px;
-
-      &::before {
-        border-bottom: 1px solid rgba(15, 23, 42, 0.12);
-      }
-    }
-
-    :deep(.ant-tabs-ink-bar) {
-      display: none;
-    }
-
-    :deep(.ant-tabs-nav-list) {
-      gap: 8px;
-    }
-
-    :deep(.ant-tabs-tab),
-    :deep(.ant-tabs-tab + .ant-tabs-tab) {
-      margin: 0;
-      padding: 0;
-      background: transparent;
-    }
+  .flow-tabs :deep(.ant-tabs-nav-list) {
+    gap: 8px;
   }
 
-  .menu-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 14px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: #fff;
-    font-weight: 600;
-    line-height: 1.2;
-  }
+  .tab-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 6px;
+    border-radius: 50%;
+    vertical-align: 1px;
 
-  .chip-a {
-    border-color: #30a46c;
-    color: #30a46c;
-  }
-
-  .chip-b {
-    border-color: #0090ff;
-    color: #0090ff;
-  }
-
-  .chip-c {
-    border-color: #6366f1;
-    color: #6366f1;
-  }
-
-  .chip-d {
-    border-color: #f76b15;
-    color: #f76b15;
-  }
-
-  :deep(.ant-tabs-tab:not(.ant-tabs-tab-active):hover) {
-    .chip-a { background: rgba(48, 164, 108, 0.08); }
-    .chip-b { background: rgba(0, 144, 255, 0.08); }
-    .chip-c { background: rgba(99, 102, 241, 0.08); }
-    .chip-d { background: rgba(247, 107, 21, 0.08); }
-  }
-
-  :deep(.ant-tabs-tab-active) {
-    .chip-a {
-      border-color: #30a46c;
-      background: #30a46c;
-      color: #fff;
+    &.ok {
+      background: var(--hue-green);
     }
 
-    .chip-b {
-      border-color: #0090ff;
-      background: #0090ff;
-      color: #fff;
+    &.warn {
+      background: var(--hue-orange);
+      box-shadow: 0 0 0 3px rgba(var(--hue-orange-rgb), 0.18);
     }
 
-    .chip-c {
-      border-color: #6366f1;
-      background: #6366f1;
-      color: #fff;
+    &.bad {
+      background: var(--hue-red);
+      box-shadow: 0 0 0 3px rgba(var(--hue-red-rgb), 0.18);
     }
-
-    .chip-d {
-      border-color: #f76b15;
-      background: #f76b15;
-      color: #fff;
-    }
-  }
-
-  :deep(.page) {
-    padding: 0;
   }
 </style>

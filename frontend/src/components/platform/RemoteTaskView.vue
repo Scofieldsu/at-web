@@ -1,50 +1,53 @@
 <template>
   <div v-if="taskId" class="remote-view">
     <!-- 任务概要 -->
-    <a-descriptions :column="2" bordered size="small">
+    <a-descriptions :column="3" bordered size="small">
       <a-descriptions-item label="状态">
-        <a-tag :color="statusColor">{{ statusText }}</a-tag>
-        <span v-if="errorText" class="err-hint" :title="errorText">{{ shortErr }}</span>
+        <a-tag :color="statusColor(taskInfo.status)">{{ taskInfo.status ? statusText(taskInfo.status) : '…' }}</a-tag>
       </a-descriptions-item>
       <a-descriptions-item label="执行机器">{{ targetMachine }}</a-descriptions-item>
-      <a-descriptions-item label="平台">{{ platformLabel(taskInfo.platform) }}</a-descriptions-item>
+      <a-descriptions-item label="平台">{{ taskInfo.platform ? platformName(taskInfo.platform) : '-' }}</a-descriptions-item>
+      <a-descriptions-item label="任务 ID"><code class="tid">{{ taskId }}</code></a-descriptions-item>
       <a-descriptions-item label="用例数">{{ taskInfo.cases?.length ?? '-' }}</a-descriptions-item>
-      <a-descriptions-item label="开始时间">
-        {{ taskInfo.started_at ? fmtTime(taskInfo.started_at) : '-' }}
-      </a-descriptions-item>
+      <a-descriptions-item label="退出码">{{ taskInfo.exit_code ?? '-' }}</a-descriptions-item>
+      <a-descriptions-item label="开始时间">{{ fmtTime(taskInfo.started_at) }}</a-descriptions-item>
+      <a-descriptions-item label="结束时间">{{ fmtTime(taskInfo.finished_at) }}</a-descriptions-item>
       <a-descriptions-item label="耗时">{{ durationText }}</a-descriptions-item>
-      <a-descriptions-item label="进度" :span="2">
+      <a-descriptions-item label="进度" :span="3">
         <a-progress :percent="taskInfo.progress || 0" :status="progressStatus" size="small" />
       </a-descriptions-item>
     </a-descriptions>
 
-    <a-alert v-if="errorText" type="error" show-icon class="mt-2" :message="shortErr" />
+    <a-alert
+      v-if="errorText"
+      type="error"
+      show-icon
+      :message="shortErr"
+      :description="errorText.length > shortErr.length ? errorText : undefined"
+    />
 
-    <!-- 实时日志（浅色背景） -->
-    <div class="log-wrap">
-      <div class="log-head">
-        <span class="log-title">实时日志</span>
-        <a-space :size="6" wrap>
+    <div v-if="showActions" class="ops">
+      <a-button size="small" :disabled="!logLines.length" @click="downloadLog">下载日志</a-button>
+      <a-button size="small" type="primary" :disabled="!isFinished" @click="viewResult">查看结果</a-button>
+      <a-button size="small" :loading="downloadingVideo" :disabled="!isFinished" @click="handleDownloadVideo">
+        下载录屏
+      </a-button>
+      <a-popconfirm title="停止该远程任务？将终止执行机上的任务进程。" :disabled="!active" @confirm="stopTask">
+        <a-button size="small" danger :loading="stopping" :disabled="!active">
+          {{ stopping ? '停止中…' : '停止任务' }}
+        </a-button>
+      </a-popconfirm>
+    </div>
+
+    <!-- 实时日志 -->
+    <div>
+      <LogViewer :text="logText" :height="logHeight" :auto-scroll="autoScroll" placeholder="暂无日志输出…">
+        <template #extra>
           <a-checkbox v-model:checked="autoScroll">自动滚动</a-checkbox>
           <a-checkbox v-model:checked="autoPoll">自动刷新 (2s)</a-checkbox>
-          <a-button size="small" :disabled="!logLines.length" @click="downloadLog">
-            下载日志
-          </a-button>
-          <a-button size="small" type="primary" :disabled="!isFinished" @click="viewResult">
-            查看结果
-          </a-button>
-          <a-button size="small" :loading="downloadingVideo" :disabled="!isFinished" @click="handleDownloadVideo">
-            下载录屏
-          </a-button>
-          <a-button size="small" danger :loading="stopping" :disabled="!active" @click="stopTask">
-            {{ stopping ? '停止中…' : '停止任务' }}
-          </a-button>
           <a-button size="small" :loading="loadingLog" @click="fetchLog(true)">刷新</a-button>
-        </a-space>
-      </div>
-      <div ref="logBox" class="log-body">
-        <pre class="log-content">{{ logText || '暂无日志输出…' }}</pre>
-      </div>
+        </template>
+      </LogViewer>
       <div class="log-foot">
         <span>已加载 {{ logLines.length }} / {{ logTotal }} 行</span>
         <span v-if="logFinished" class="text-success">（任务已结束）</span>
@@ -52,7 +55,7 @@
       </div>
     </div>
 
-    <!-- 测试结果弹窗（与任务详情页一致） -->
+    <!-- 测试结果弹窗 -->
     <a-modal v-model:open="resultVisible" title="测试结果" width="80%" :footer="null">
       <template v-if="testResult">
         <a-descriptions bordered :column="3" size="small" class="mb-3">
@@ -65,9 +68,7 @@
           </a-descriptions-item>
           <a-descriptions-item label="错误">{{ resultSummary.error }}</a-descriptions-item>
           <a-descriptions-item label="跳过">{{ resultSummary.skipped }}</a-descriptions-item>
-          <a-descriptions-item label="总耗时">
-            {{ (testResult.duration || 0).toFixed(2) }}s
-          </a-descriptions-item>
+          <a-descriptions-item label="总耗时">{{ fmtDuration(testResult.duration || 0) }}</a-descriptions-item>
         </a-descriptions>
         <a-table
           :columns="resultColumns"
@@ -79,7 +80,7 @@
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'outcome'">
-              <a-tag :color="outcomeColor(record.outcome)">{{ record.outcome }}</a-tag>
+              <a-tag :color="statusColor(record.outcome)">{{ statusText(record.outcome) }}</a-tag>
             </template>
             <template v-else-if="column.key === 'duration'">
               {{ (record.duration || 0).toFixed(2) }}s
@@ -93,22 +94,25 @@
 
 <script lang="ts" setup>
   defineOptions({ name: 'RemoteTaskView' });
-  import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
+  import { ref, computed, watch, onUnmounted } from 'vue';
   import { message } from 'ant-design-vue';
   import { getTaskStatus, getTaskLog, getTaskResult, downloadVideo } from '@/api/platform/distributed';
   import http from '@/api/platform/http';
+  import LogViewer from '@/views/platform/components/LogViewer.vue';
+  import { platformName, fmtTime, fmtDuration, statusText, statusColor } from '@/views/platform/settings/common';
 
-  const props = defineProps({ taskId: { type: String, default: '' } });
+  const props = withDefaults(
+    defineProps<{
+      taskId?: string;
+      /** 日志区高度（CSS），任务详情页传 calc(100vh - Npx) */
+      logHeight?: string;
+      /** 下载 / 结果 / 停止按钮；页面自己有页头操作时传 false */
+      showActions?: boolean;
+    }>(),
+    { taskId: '', logHeight: '460px', showActions: true },
+  );
 
-  const PLATFORMS: Record<string, string> = {
-    platform_a: '平台A',
-    platform_b: '平台B',
-    platform_d: '平台D',
-    platform_c: '平台C',
-  };
-  function platformLabel(v?: string) {
-    return (v && PLATFORMS[v]) || v || '-';
-  }
+  const emit = defineEmits<{ info: [info: Record<string, any>] }>();
 
   // ── 状态 ─────────────────────────────────────────────
   const taskInfo = ref<any>({ status: 'pending', progress: 0 });
@@ -123,7 +127,6 @@
   const loadingLog = ref(false);
   const autoScroll = ref(true);
   const autoPoll = ref(true);
-  const logBox = ref<HTMLElement | null>(null);
 
   // ── 结果 / 录屏 / 停止 ──────────────────────────────
   const resultVisible = ref(false);
@@ -134,25 +137,12 @@
   let timer: ReturnType<typeof setInterval> | null = null;
 
   const active = computed(() => ['pending', 'running'].includes(taskInfo.value.status || ''));
-  const isFinished = computed(() =>
-    ['success', 'failed', 'stopped'].includes(taskInfo.value.status || ''),
-  );
+  const isFinished = computed(() => ['success', 'failed', 'stopped'].includes(taskInfo.value.status || ''));
+  // task_1724582400_10_0_0_11 → 10.0.0.11
   const targetMachine = computed(() => {
     const parts = props.taskId.split('_');
     return parts.length >= 6 ? parts.slice(2, 6).join('.') : '未知';
   });
-  const statusText = computed(
-    () =>
-      ({ pending: '等待中', running: '运行中', success: '成功', failed: '失败', stopped: '已停止' })[
-        taskInfo.value.status || ''
-      ] || taskInfo.value.status || '…',
-  );
-  const statusColor = computed(
-    () =>
-      ({ pending: 'default', running: 'processing', success: 'success', failed: 'error', stopped: 'warning' })[
-        taskInfo.value.status || ''
-      ] || 'default',
-  );
   const progressStatus = computed(() => {
     if (taskInfo.value.status === 'success') return 'success';
     if (taskInfo.value.status === 'failed') return 'exception';
@@ -164,9 +154,7 @@
     const s = taskInfo.value.started_at;
     if (!s) return '-';
     const end = taskInfo.value.finished_at || Date.now() / 1000;
-    const t = Math.max(0, Math.floor(end - s));
-    const m = Math.floor(t / 60);
-    return m > 0 ? `${m}m ${t % 60}s` : `${t}s`;
+    return fmtDuration(Math.max(0, Math.floor(end - s)));
   });
   const logText = computed(() => logLines.value.join(''));
 
@@ -186,24 +174,14 @@
     };
   });
 
-  function fmtTime(ts: number) {
-    if (!ts) return '-';
-    return new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false });
-  }
-  function outcomeColor(outcome: string) {
-    return (
-      { passed: 'success', failed: 'error', error: 'error', skipped: 'warning' }[outcome] ||
-      'default'
-    );
-  }
-
-  // ── 拉取（与任务详情页同构：状态 + 日志增量）────────────
+  // ── 拉取：状态 + 日志增量 ──────────────────────────────
   async function fetchStatus() {
     if (!props.taskId) return;
     try {
       const { data } = await getTaskStatus(props.taskId);
       taskInfo.value = data || {};
       errorText.value = data?.error || '';
+      emit('info', taskInfo.value);
     } catch (e: any) {
       errorText.value = e?.response?.data?.error || e?.message || '获取任务状态失败';
     }
@@ -225,12 +203,8 @@
       logOffset.value = offset;
       logTotal.value = total;
       logFinished.value = finished;
-      // 日志读完且任务结束：停止自动刷新
+      // 后端只在「日志读完 + 任务终态」时返回 finished，此时停止轮询不会丢尾部
       if (finished) autoPoll.value = false;
-      if (autoScroll.value && lines?.length) {
-        await nextTick();
-        if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight;
-      }
     } catch (e: any) {
       logError.value = e?.response?.data?.error || e?.message || '拉取日志失败';
     } finally {
@@ -239,10 +213,7 @@
   }
 
   function startPolling() {
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
+    stopPolling();
     if (!autoPoll.value || !props.taskId) return;
     timer = setInterval(async () => {
       if (!autoPoll.value) return;
@@ -320,6 +291,8 @@
     (id) => {
       stopPolling();
       if (!id) return;
+      taskInfo.value = { status: 'pending', progress: 0 };
+      errorText.value = '';
       logLines.value = [];
       logOffset.value = 0;
       logTotal.value = 0;
@@ -333,13 +306,25 @@
     { immediate: true },
   );
 
-  // 自动刷新开关：开→启动轮询，关→停表
   watch(autoPoll, (on) => {
     if (on) startPolling();
     else stopPolling();
   });
 
   onUnmounted(stopPolling);
+
+  defineExpose({
+    active,
+    isFinished,
+    stopping,
+    downloadingVideo,
+    logLines,
+    stopTask,
+    downloadLog,
+    viewResult,
+    handleDownloadVideo,
+    refresh: () => Promise.all([fetchStatus(), fetchLog()]),
+  });
 </script>
 
 <style scoped>
@@ -348,61 +333,34 @@
   flex-direction: column;
   gap: 12px;
 }
-.err-hint {
-  margin-left: 8px;
-  color: var(--error-color);
+.tid {
+  color: var(--accent);
   font-size: 12px;
-}
-.mt-2 {
-  margin-top: 8px;
-}
-.log-wrap {
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.log-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-color);
-  flex-wrap: wrap;
-}
-.log-title {
-  font-weight: 500;
-}
-/* 浅色日志背景 */
-.log-body {
-  max-height: 460px;
-  overflow-y: auto;
-  background: #f8f9fa;
-}
-.log-content {
-  margin: 0;
-  padding: 12px;
-  font-family: Consolas, Monaco, 'Courier New', monospace;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: #24292f;
-  white-space: pre-wrap;
   word-break: break-all;
+}
+.ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .log-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  padding: 6px 12px;
-  border-top: 1px solid var(--border-color);
-  font-size: 12px;
+  gap: 8px;
+  margin-top: 6px;
   color: var(--text-secondary);
+  font-size: 12px;
+}
+.err-hint {
+  color: var(--hue-red-text);
+  font-size: 12px;
 }
 .text-success {
-  color: var(--success-color);
+  color: var(--hue-green-text);
 }
 .text-danger {
-  color: var(--error-color);
+  color: var(--hue-red-text);
 }
 .mb-3 {
   margin-bottom: 12px;

@@ -10,17 +10,35 @@
       <p>控制台地址用于消息里的「查看详情」跳转链接，填写其他人能访问到的地址。</p>
     </HelpPanel>
 
+    <div class="status-bar">
+      <a-tooltip title="消息里「查看详情」链接的前缀">
+        <span class="stat">
+          <span class="dot" :class="form.consoleUrl ? 'ok' : 'warn'" />控制台地址
+          <span v-if="form.consoleUrl" class="mono small">{{ form.consoleUrl }}</span>
+          <span v-else class="warn-text">未设置，消息不带链接</span>
+        </span>
+      </a-tooltip>
+      <span class="stat">通道 {{ form.webhooks.length }} 个，启用 {{ enabledCount }} 个</span>
+      <span class="stat">结果保留 {{ form.retentionDays }} 天</span>
+      <span v-if="dirty" class="stat warn-text">有未保存的修改</span>
+      <span class="grow" />
+      <a-button size="small" class="btn-soft-blue" :disabled="isReadOnly" @click="add('dingtalk')">
+        <PlusOutlined />钉钉
+      </a-button>
+      <a-button size="small" class="btn-soft-purple" :disabled="isReadOnly" @click="add('teams')">
+        <PlusOutlined />Teams
+      </a-button>
+      <a-button size="small" class="btn-soft-cyan" :disabled="isReadOnly" @click="add('generic')">
+        <PlusOutlined />通用 Webhook
+      </a-button>
+      <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
+        <SaveOutlined />保存
+      </a-button>
+    </div>
+
     <a-card class="theme-card">
       <template #title>
-        <div class="hdr">
-          <span class="sec-title tint-orange"><BellOutlined />通知通道</span>
-          <div class="tools">
-            <a-button size="small" :disabled="isReadOnly" @click="add('dingtalk')"><PlusOutlined />钉钉</a-button>
-            <a-button size="small" :disabled="isReadOnly" @click="add('teams')"><PlusOutlined />Teams</a-button>
-            <a-button size="small" :disabled="isReadOnly" @click="add('generic')"><PlusOutlined />通用 Webhook</a-button>
-            <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">保存</a-button>
-          </div>
-        </div>
+        <span class="sec-title tint-orange"><BellOutlined />通知通道</span>
       </template>
 
       <a-form layout="vertical" class="compact-form">
@@ -30,38 +48,44 @@
         </a-form-item>
       </a-form>
 
-      <a-empty v-if="!form.webhooks.length" description="还没有通知通道，点击右上角添加" />
-      <a-table
-        v-else
-        :data-source="form.webhooks"
-        :columns="columns"
-        size="small"
-        :pagination="false"
-        row-key="id"
-      >
-        <template #bodyCell="{ column, record, index }">
-          <template v-if="column.key === 'type'">
-            <a-tag :color="TYPE_META[record.type].color">{{ TYPE_META[record.type].label }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'name'">
-            <b>{{ record.name || '未命名' }}</b>
-            <a-tag v-if="!record.enabled" class="ml-2">已停用</a-tag>
-          </template>
-          <template v-else-if="column.key === 'events'">
-            {{ record.events.map((e: string) => EVENT_LABEL[e] || e).join('、') || '未选择事件' }}
-          </template>
-          <template v-else-if="column.key === 'action'">
-            <a-space>
-              <a-switch v-model:checked="record.enabled" size="small" />
-              <a-button size="small" @click="editingIndex = index">编辑</a-button>
-              <a-button size="small" :loading="testing === index" @click="test(index)">测试</a-button>
-              <a-popconfirm title="删除该通道？保存后生效" @confirm="remove(index)">
-                <a-button size="small" danger>删除</a-button>
-              </a-popconfirm>
-            </a-space>
-          </template>
-        </template>
-      </a-table>
+      <a-empty v-if="!form.webhooks.length" description="还没有通知通道，点状态条上的「钉钉」「Teams」或「通用 Webhook」添加" />
+      <div v-else class="pf-cards">
+        <div
+          v-for="(h, index) in form.webhooks"
+          :key="h.id"
+          class="pf-card"
+          :class="[`pf-card-${h.type}`, { off: !h.enabled }]"
+        >
+          <div class="pf-head">
+            <span class="hook-title">
+              <span class="pf-tag">{{ TYPE_META[h.type].label }}</span>
+              <b class="hook-name" :title="h.name">{{ h.name || '未命名' }}</b>
+            </span>
+            <a-tooltip :title="h.enabled ? '已启用，点击停用（保存后生效）' : '已停用，点击启用（保存后生效）'">
+              <a-switch v-model:checked="h.enabled" size="small" :disabled="isReadOnly" />
+            </a-tooltip>
+          </div>
+          <div class="hook-events">
+            <span v-for="e in h.events" :key="e" class="event-chip">{{ EVENT_LABEL[e] || e }}</span>
+            <span v-if="!h.events.length" class="warn-text small">未选择事件</span>
+          </div>
+          <div class="pf-status">
+            <span class="mono hook-url" :title="h.url">{{ h.url || '未填写 Webhook URL' }}</span>
+            <span v-if="h.type === 'dingtalk' && (h.atAll || h.atMobiles?.length)">
+              失败 @{{ h.atAll ? '所有人' : `${h.atMobiles?.length} 人` }}
+            </span>
+          </div>
+          <div class="pf-actions">
+            <a-button size="small" class="btn-soft-blue" @click="editingIndex = index">编辑</a-button>
+            <a-button size="small" class="btn-soft-cyan" :loading="testing === index" @click="test(index)">
+              测试
+            </a-button>
+            <a-popconfirm title="删除该通道？保存后生效" @confirm="remove(index)">
+              <a-button size="small" class="btn-soft-red" :disabled="isReadOnly">删除</a-button>
+            </a-popconfirm>
+          </div>
+        </div>
+      </div>
     </a-card>
 
     <a-card class="theme-card mt-3">
@@ -117,7 +141,7 @@
 <script lang="ts" setup>
   import { computed, reactive, ref } from 'vue';
   import { message } from 'ant-design-vue';
-  import { BellOutlined, FileTextOutlined, PlusOutlined } from '@ant-design/icons-vue';
+  import { BellOutlined, FileTextOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons-vue';
   import HelpPanel from './components/HelpPanel.vue';
   import { useSettingsPermission } from './lib/permissions';
   import { validateNotify } from './lib/validators';
@@ -155,9 +179,9 @@
   const originalData = ref('');
 
   const TYPE_META = {
-    dingtalk: { label: '钉钉', color: 'blue', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=...' },
-    teams: { label: 'Teams', color: 'purple', placeholder: 'https://xxx.webhook.office.com/webhookb2/...' },
-    generic: { label: '通用 Webhook', color: 'default', placeholder: 'https://your-server.com/webhook' },
+    dingtalk: { label: '钉钉', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=...' },
+    teams: { label: 'Teams', placeholder: 'https://xxx.webhook.office.com/webhookb2/...' },
+    generic: { label: '通用 Webhook', placeholder: 'https://your-server.com/webhook' },
   };
 
   const EVENT_LABEL: Record<string, string> = {
@@ -174,14 +198,10 @@
     { label: '测试异常', value: 'test_error' },
   ];
 
-  const columns = [
-    { title: '类型', key: 'type', width: 120 },
-    { title: '名称', key: 'name', width: 200 },
-    { title: '通知事件', key: 'events' },
-    { title: '操作', key: 'action', width: 280 },
-  ];
-
   const form = reactive<FormData>(loadSettings());
+
+  const enabledCount = computed(() => form.webhooks.filter((h) => h.enabled).length);
+  const dirty = computed(() => JSON.stringify(form) !== originalData.value);
 
   const editing = computed(() => {
     if (editingIndex.value === null) return null;
@@ -202,7 +222,27 @@
 
     const defaults: FormData = {
       consoleUrl: 'https://test-console.example.com',
-      webhooks: [],
+      webhooks: [
+        {
+          id: '1',
+          type: 'dingtalk',
+          name: '测试通知群',
+          url: 'https://oapi.dingtalk.com/robot/send?access_token=demo',
+          atMobiles: [],
+          atAll: true,
+          events: ['test_fail', 'test_error'],
+          enabled: true,
+        },
+        {
+          id: '2',
+          type: 'teams',
+          name: 'QA 频道',
+          url: 'https://example.webhook.office.com/webhookb2/demo',
+          format: 'adaptive_card',
+          events: ['test_pass', 'test_fail'],
+          enabled: false,
+        },
+      ],
       attachReport: true,
       retentionDays: 30,
     };
@@ -273,28 +313,54 @@
 </script>
 
 <style lang="less" scoped>
+  @import './layout.less';
+
+  .outline-buttons();
+
   .notify-settings {
-    .hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-
-      .tools {
-        display: flex;
-        gap: 8px;
-      }
-    }
-
     .compact-form {
+      max-width: 560px;
+
       :deep(.ant-form-item) {
         margin-bottom: 12px;
       }
     }
 
-    .hint {
-      margin-top: 4px;
+    .hook-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .hook-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hook-events {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-height: 22px;
+    }
+
+    .event-chip {
+      padding: 0 6px;
+      border-radius: 4px;
+      background: rgba(var(--fg-rgb), 0.05);
+      color: var(--text-secondary);
       font-size: 12px;
-      color: var(--vben-text-tertiary);
+      line-height: 20px;
+    }
+
+    .hook-url {
+      overflow: hidden;
+      max-width: 100%;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      word-break: normal;
     }
   }
 </style>

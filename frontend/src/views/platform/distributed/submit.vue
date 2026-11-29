@@ -571,12 +571,12 @@
 
   /* 备注：红色字体 */
   .mc-remark {
-    color: var(--error-color);
+    color: var(--hue-red-text);
   }
 
   /* 版本与远程仓库不一致的机器：黄色字体 */
   .machine-outdated {
-    color: var(--warning-color);
+    color: var(--hue-orange-text);
     font-weight: 600;
   }
 

@@ -24,39 +24,28 @@
           style="width: 240px"
         >
           <a-select-option
-            v-for="m in machines"
+            v-for="m in remoteMachines"
             :key="m.ip"
             :value="m.ip"
             :disabled="!m.idle"
           >
-            {{ m.label || m.hostname }} - {{ m.ip }} - {{ m.current_task ? '运行中' : m.available ? '空闲' : '离线' }}
+            {{ machineName(m) }} - {{ m.ip }} - {{ m.current_task ? '运行中' : isMachineOnline(m) ? '空闲' : '离线' }}
           </a-select-option>
         </a-select>
 
-        <a-divider type="vertical" />
-
-        <a-button
-          type="primary"
-          :loading="running"
-          :disabled="!checkedCases.length || (runScope === 'remote' && !targetMachine)"
-          @click="run"
-        >
-          ④ 执行选中（{{ checkedCases.length }} 用例 / {{ platformLabel(selPlatform) }}）
-        </a-button>
-        <span class="hint">
-          {{ runScope === 'local'
-            ? '本机：勾选用例后自动按其所属平台分组执行，并应用对应测试计划参数。'
-            : `远程：按平台逐个下发到 ${machineLabel(targetMachine)} 执行，子场景级过滤仅本机生效。` }}
+        <span v-if="runScope === 'local'" class="hint">
+          本机：勾选用例后自动按其所属平台分组执行，并应用对应测试计划参数。
         </span>
       </div>
 
-      <!-- 当前平台的测试计划参数预览（选择平台后自动带出，带主题色） -->
-      <div v-if="selPlatform" class="plan-preview">
+      <!-- 平台 + 该平台的测试计划参数预览（切平台后自动带出） -->
+      <div class="plan-preview">
         <div class="plan-row">
-          <span class="plan-platform">{{ platformLabel(selPlatform) }}</span>
-          <template v-if="planChips.length">
+          <span class="plan-label">平台</span>
+          <PlatformSelect :value="selPlatform" :show-all="false" @update:value="onPlatformSelect" />
+          <template v-if="previewChips.length">
             <span
-              v-for="c in planChips"
+              v-for="c in previewChips"
               :key="c.key"
               class="plan-chip"
               :class="c.cls"
@@ -66,36 +55,77 @@
             </span>
           </template>
           <span v-else class="plan-params">未配置测试计划参数（将用用例默认参数）</span>
+          <a-tag v-if="overrideActive" color="orange" class="m-0">本次覆盖</a-tag>
+          <router-link to="/test/params" class="plan-edit">去修改 →</router-link>
         </div>
       </div>
+
+      <!-- 远程高级选项：仅对本次下发生效，字段与 /tasks/submit 一致 -->
+      <a-collapse v-if="runScope === 'remote'" v-model:activeKey="advOpen" ghost class="adv-collapse">
+        <a-collapse-panel key="adv">
+          <template #header>
+            <span class="adv-title"><SettingOutlined />高级选项</span>
+            <span v-if="advSummary" class="adv-summary">· {{ advSummary }}</span>
+          </template>
+          <div class="adv-body">
+            <a-checkbox v-model:checked="skipInstall">
+              跳过客户端安装<span class="hint-sm">（沿用执行机上已装的版本）</span>
+            </a-checkbox>
+            <a-checkbox v-model:checked="keepAlive">
+              保持客户端运行<span class="hint-sm">（执行结束后不退出客户端）</span>
+            </a-checkbox>
+            <a-checkbox :checked="overrideOn" @update:checked="setOverride">
+              参数覆盖<span class="hint-sm">（只对本次任务生效，不改测试参数）</span>
+            </a-checkbox>
+          </div>
+          <a-form v-if="overrideOn" layout="inline" class="override-form">
+            <PlatformParamsForm
+              v-model:value="overridePlan"
+              :platform="selPlatform"
+              :fields="['version', 'shop', 'agent']"
+            />
+          </a-form>
+        </a-collapse-panel>
+      </a-collapse>
     </a-card>
 
     <!-- 步骤 ② 过滤栏 -->
     <a-card class="theme-card filter-card">
       <template #title><span class="sec-title tint-blue"><FilterOutlined />② 筛选条件</span></template>
       <div class="filter-bar">
-        <!-- 平台过滤（单选，切换后只展示该平台用例并带出测试参数） -->
+        <!-- Mark：点一下包含，再点一下排除（and not），第三下取消；只显示名称，说明在悬浮提示里 -->
         <div class="filter-group">
-          <span class="filter-label">平台</span>
-          <a-select v-model:value="selPlatform" style="width: 160px" @change="onPlatformChange">
-            <a-select-option v-for="p in PLATFORMS" :key="p.value" :value="p.value">
-              {{ p.label }}
-            </a-select-option>
-          </a-select>
-        </div>
-
-        <!-- Mark 过滤 -->
-        <div class="filter-group">
-          <span class="filter-label">Mark</span>
-          <a-checkbox-group v-model:value="filterMarks" @change="onFilterChange" class="mark-checkbox-group">
-            <a-checkbox
-              v-for="m in displayMarks"
-              :key="m.mark"
-              :value="m.mark"
-            >
-              {{ m.mark }}<span v-if="m.desc" class="mark-desc">（{{ m.desc }}）</span>
-            </a-checkbox>
-          </a-checkbox-group>
+          <span class="filter-label">
+            Mark
+            <a-tooltip title="点一下包含，再点一下排除（排除的不执行，如排除 slow 跳过耗时长的用例），第三下取消">
+              <QuestionCircleOutlined class="label-tip" />
+            </a-tooltip>
+          </span>
+          <div class="mark-area">
+            <div ref="markBox" class="mark-chips" :class="{ collapsed: !marksExpanded }">
+              <a-tooltip
+                v-for="m in displayMarks"
+                :key="m.mark"
+                :title="markTip(m)"
+                :mouse-enter-delay="0.3"
+              >
+                <button
+                  type="button"
+                  class="mark-chip"
+                  :class="markState(m.mark)"
+                  @click="cycleMark(m.mark)"
+                >
+                  <CheckOutlined v-if="markState(m.mark) === 'include'" />
+                  <StopOutlined v-else-if="markState(m.mark) === 'exclude'" />
+                  {{ m.mark }}
+                </button>
+              </a-tooltip>
+            </div>
+            <a v-if="marksOverflow || marksExpanded" class="mark-more" @click="marksExpanded = !marksExpanded">
+              <template v-if="marksExpanded">收起 <UpOutlined /></template>
+              <template v-else>更多 <DownOutlined /></template>
+            </a>
+          </div>
         </div>
 
         <!-- 策略切换 + 批量操作 -->
@@ -106,6 +136,14 @@
           </a-radio-group>
 
           <span class="hit-count">命中 <strong>{{ filteredCases.length }}</strong> 个用例</span>
+
+          <span v-if="filterMarks.length || excludeMarks.length" class="mark-summary">
+            <template v-if="filterMarks.length">包含 {{ filterMarks.join('、') }}</template>
+            <template v-if="excludeMarks.length">
+              <span v-if="filterMarks.length" class="muted">｜</span>排除 {{ excludeMarks.join('、') }}
+            </template>
+            <a class="ml-1" @click="clearMarks">清除</a>
+          </span>
 
           <a-button size="small" type="primary" @click="checkAllFiltered">全部勾选</a-button>
           <a-button size="small" @click="uncheckAllFiltered">全部取消</a-button>
@@ -153,12 +191,20 @@
               <span v-if="node.doc" class="node-doc" :title="node.doc">
                 {{ firstLine(node.doc) }}
               </span>
-              <a-button v-if="!node.scenariosLoaded" size="small" type="link" @click.stop="loadScenarios(node)">
-                展开子场景
+              <a-button
+                v-if="node.hasScenarios && !node.scenariosLoaded"
+                size="small"
+                type="link"
+                @click.stop="loadScenarios(node)"
+              >
+                展开子场景（{{ getFilteredScenarioCount(node.caseRef) }}）
               </a-button>
             </template>
             <template v-if="node.type === 'scenario'">
               <a-tag color="green" size="small">子场景</a-tag>
+              <span v-if="node.className" class="node-class" :title="node.className">
+                {{ node.className }}
+              </span>
             </template>
           </span>
         </template>
@@ -178,48 +224,190 @@
         :data-source="checkedCases"
         :columns="summaryColumns"
         :pagination="false"
+        :row-expandable="(r: any) => !!r.doc"
         row-key="path"
         bordered
         class="theme-table"
       >
+        <template #expandedRowRender="{ record }">
+          <div class="doc-expand">
+            <span class="doc-expand__title">用例执行步骤（文件头部注释）</span>
+            <span class="doc">{{ record.doc }}</span>
+          </div>
+        </template>
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'marks'">
+          <template v-if="column.key === 'name'">
+            <div class="case-name">{{ record.name }}</div>
+            <div v-if="record.doc" class="case-doc-line" :title="firstLine(record.doc, 200)">
+              {{ firstLine(record.doc, 60) }}
+            </div>
+            <div v-else class="case-doc-line">（无注释）</div>
+          </template>
+          <template v-else-if="column.key === 'marks'">
             <a-tag
-              v-for="m in (record.marks || [])"
+              v-for="m in (record.scenario_marks || record.marks || [])"
               :key="m"
               color="blue"
               size="small"
             >{{ m }}</a-tag>
           </template>
-          <template v-else-if="column.key === 'doc'">
-            <span v-if="record.doc" class="doc">{{ record.doc }}</span>
-            <span v-else class="muted">（无注释）</span>
+          <template v-else-if="column.key === 'scenarios'">
+            <template v-if="record._selectedScenarios?.length">
+              <div class="scenario-chips">
+                <span
+                  v-for="(s, idx) in record._selectedScenarios"
+                  :key="idx"
+                  class="scenario-chip"
+                  :title="`${s.paramId} | ${s.className || '(无类)'}`"
+                >
+                  {{ s.paramId }}
+                </span>
+              </div>
+            </template>
+            <span v-else class="muted">
+              全部（{{ getFilteredScenarioCount(record) }}）
+            </span>
           </template>
         </template>
       </a-table>
     </a-card>
+
+    <!-- ④ 执行：固定在底部，勾选完用例不用滚回顶部 -->
+    <div class="run-bar">
+      <span class="run-bar__summary">
+        <template v-if="checkedCases.length">
+          已选 <strong>{{ checkedCases.length }}</strong> 个用例 · {{ platformLabel(selPlatform) }} ·
+          {{ runScope === 'local' ? '本机' : targetMachine ? `远程 / ${machineLabel(targetMachine)}` : '远程（未选机器）' }}
+          <template v-if="runScope === 'remote' && advSummary"> · {{ advSummary }}</template>
+        </template>
+        <template v-else>在上方勾选用例后从这里执行</template>
+      </span>
+      <a-button v-if="checkedCases.length" @click="clearChecked">清空</a-button>
+      <a-button :disabled="!checkedCases.length" @click="saveAsSchedule">
+        <ClockCircleOutlined />保存为定时任务
+      </a-button>
+      <a-button
+        type="primary"
+        :loading="running"
+        :disabled="!checkedCases.length || (runScope === 'remote' && !targetMachine)"
+        @click="run"
+      >
+        <CaretRightOutlined />④ 执行
+      </a-button>
+    </div>
+
+    <!-- 执行确认弹窗 -->
+    <a-modal
+      v-model:open="confirmVisible"
+      title="执行确认"
+      width="680px"
+      ok-text="确认执行"
+      ok-type="primary"
+      cancel-text="取消"
+      @ok="confirmRun"
+    >
+      <div class="confirm-grid">
+        <div class="confirm-row">
+          <span class="confirm-label">执行范围</span>
+          <span class="confirm-value">
+            {{ runScope === 'local' ? '本机' : `远程 / ${machineLabel(targetMachine)}` }}
+          </span>
+        </div>
+        <div v-if="runScope === 'remote'" class="confirm-row">
+          <span class="confirm-label">机器备注</span>
+          <span class="confirm-value">
+            {{ machines.find(m => m.ip === targetMachine)?.label || '（未填写）' }}
+          </span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">目标平台</span>
+          <span class="confirm-value">{{ platformLabel(selPlatform) }} ({{ selPlatform }})</span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">筛选 Mark</span>
+          <span class="confirm-value">
+            <template v-if="filterMarks.length || excludeMarks.length">
+              <template v-if="filterMarks.length">
+                {{ filterMarks.join(', ') }} ({{ filterMode }})
+              </template>
+              <template v-if="excludeMarks.length">
+                <span v-if="filterMarks.length" class="muted">｜</span>
+                排除 {{ excludeMarks.join(', ') }}
+              </template>
+            </template>
+            <span v-else class="muted">无</span>
+          </span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">用例数</span>
+          <span class="confirm-value strong">{{ confirmSummary.caseCount }}</span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">子场景数</span>
+          <span class="confirm-value strong">{{ confirmSummary.scenarioCount }}</span>
+        </div>
+        <div v-if="runScope === 'remote' && checkedCases.some(c => c._selectedScenarios?.length)" class="confirm-row warn">
+          <span class="confirm-label"></span>
+          <span class="confirm-value hint">
+            远程执行按整个用例文件下发，你勾选的子场景不生效
+          </span>
+        </div>
+        <div v-if="previewChips.length" class="confirm-row">
+          <span class="confirm-label">测试计划</span>
+          <span class="confirm-value">
+            <span v-for="c in previewChips" :key="c.key" class="plan-chip-mini">
+              {{ c.label }}: {{ c.value }}
+            </span>
+            <a-tag v-if="overrideActive" color="orange">本次覆盖</a-tag>
+          </span>
+        </div>
+        <div v-if="runScope === 'remote' && (skipInstall || keepAlive)" class="confirm-row">
+          <span class="confirm-label">执行选项</span>
+          <span class="confirm-value">
+            <a-tag v-if="skipInstall">跳过客户端安装</a-tag>
+            <a-tag v-if="keepAlive">保持客户端运行</a-tag>
+          </span>
+        </div>
+      </div>
+    </a-modal>
   </div>
 </template>
 
 <script lang="ts" setup>
   defineOptions({ name: 'Cases' });
-  import { ref, computed, onMounted } from 'vue';
+  import { ref, computed, h, nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { message } from 'ant-design-vue';
-  import { FilterOutlined, CheckSquareOutlined, AppstoreOutlined, FormOutlined } from '@ant-design/icons-vue';
+  import {
+    AppstoreOutlined,
+    CaretRightOutlined,
+    CheckOutlined,
+    CheckSquareOutlined,
+    ClockCircleOutlined,
+    DownOutlined,
+    FilterOutlined,
+    FormOutlined,
+    QuestionCircleOutlined,
+    SettingOutlined,
+    StopOutlined,
+    UpOutlined,
+  } from '@ant-design/icons-vue';
   import http from '@/api/platform/http';
-  import { getMachinesList, submitTask } from '@/api/platform/distributed';
-  import type { Machine } from '@/api/platform/distributed';
+  import { getMachinesList, isMachineOnline, machineName, submitTask } from '@/api/platform/distributed';
+  import type { Machine, SubmitTaskRequest, TestPlan } from '@/api/platform/distributed';
+  import { PLATFORM_OPTIONS, platformName } from './settings/common';
+  import PlatformSelect from './settings/PlatformSelect.vue';
+  import PlatformParamsForm from './components/PlatformParamsForm.vue';
+  import { PRESELECT_KEY } from './components/reportDetail';
+  import type { CasePreselect } from './components/reportDetail';
 
   const router = useRouter();
   const route = useRoute();
 
-  const PLATFORMS = [
-    { value: 'platform_a', label: '平台A' },
-    { value: 'platform_b', label: '平台B' },
-    { value: 'platform_c', label: '平台C' },
-    { value: 'platform_d', label: '平台D' },
-  ];
+  const PLATFORMS = PLATFORM_OPTIONS;
+
+  /** 跨页约定：本页写入，定时任务页读完即删 */
+  const SCHEDULE_PREFILL_KEY = 'at-web.schedule.prefill';
 
   // ── 数据源 ──────────────────────────────────────────
   const allCases = ref<any[]>([]);          // 全部用例
@@ -246,6 +434,8 @@
   const selPlatform = ref('platform_a');
   const filterMarks = ref<string[]>([]);
   const filterMode = ref<'AND' | 'OR'>('AND');
+  // 排除 mark（and not）：带这些 mark 的用例/子场景不显示、不执行
+  const excludeMarks = ref<string[]>([]);
 
   // ── 执行状态 ────────────────────────────────────────
   const running = ref(false);
@@ -255,13 +445,60 @@
   // ── 执行位置：本机 / 远程机器（统一执行入口）──────────────
   const runScope = ref<'local' | 'remote'>('remote'); // 默认远程执行
   const machines = ref<Machine[]>([]);
-  const targetMachine = ref('');
+  const targetMachine = ref<string | undefined>(undefined); // 默认为空，不自动选中
 
+  /** 远程执行可选机器：排除本机（本机走「本机」执行位置） */
+  const remoteMachines = computed(() => machines.value.filter((m) => !m.is_local));
+
+  // ── 二次确认弹窗 ────────────────────────────────────
+  const confirmVisible = ref(false);
+
+  // ── 远程高级选项（/tasks/submit 读取这些字段）──
+  const advOpen = ref<string[]>([]);
+  const skipInstall = ref(false);
+  const keepAlive = ref(false);
+  const overrideOn = ref(false);
+  const overridePlan = ref<Record<string, any>>({});
+  const overrideActive = computed(() => runScope.value === 'remote' && overrideOn.value);
+
+  const advSummary = computed(() =>
+    [skipInstall.value && '跳过安装', keepAlive.value && '保持运行', overrideOn.value && '参数覆盖']
+      .filter(Boolean)
+      .join(' · '),
+  );
+
+  /** 参数覆盖默认带出「测试参数」里当前平台的值 */
+  function resetOverridePlan() {
+    const cfg = plan.value[selPlatform.value] || {};
+    overridePlan.value = { version: cfg.version || '', shop: cfg.shop || '', agent: cfg.agent || '' };
+  }
+
+  function setOverride(on: boolean) {
+    overrideOn.value = on;
+    if (on) resetOverridePlan();
+  }
+
+  /** 弹窗汇总：选中用例数 / 子场景数（考虑当前 mark 筛选） */
+  const confirmSummary = computed(() => {
+    const caseCount = checkedCases.value.length;
+    // 总场景数 = 每个用例的已选场景数之和（没勾子场景时按场景总数算）
+    let scenarioCount = 0;
+    for (const c of checkedCases.value) {
+      if (c._selectedScenarios?.length) {
+        scenarioCount += c._selectedScenarios.length;
+      } else {
+        scenarioCount += effectiveScenarioCount(c);
+      }
+    }
+    return { caseCount, scenarioCount };
+  });
+
+  // 执行步骤（文件头部注释）放在展开行里，用例列只显示第一行
   const summaryColumns = [
-    { title: '用例', dataIndex: 'name', key: 'name', width: 160 },
-    { title: '所属模块', dataIndex: 'directory', key: 'directory', width: 160 },
-    { title: 'Mark', key: 'marks', width: 200 },
-    { title: '用例执行步骤（文件头部注释）', key: 'doc' },
+    { title: '用例', dataIndex: 'name', key: 'name', width: 300 },
+    { title: '所属模块', dataIndex: 'directory', key: 'directory', width: 140 },
+    { title: 'Mark', key: 'marks', width: 220 },
+    { title: '已选子场景', key: 'scenarios' },
   ];
 
   // 可展示的 mark 列表（排除平台 mark，平台已由独立过滤栏处理）
@@ -269,9 +506,38 @@
     const platformValues = new Set(PLATFORMS.map((p) => p.value));
     return availableMarks.value.filter((m) => !platformValues.has(m.mark));
   });
+
+  function markTip(m: { desc?: string; count?: number }) {
+    const parts = [m.desc, m.count !== undefined ? `${m.count} 个用例文件` : ''].filter(Boolean);
+    return parts.join(' · ') || undefined;
+  }
+
+  // Mark 默认折叠成两行（高度见 .mark-chips.collapsed），超出时才显示「更多」
+  const markBox = ref<HTMLElement>();
+  const marksExpanded = ref(false);
+  const marksOverflow = ref(false);
+  let markObserver: ResizeObserver | undefined;
+
+  function measureMarks() {
+    const el = markBox.value;
+    if (!el || marksExpanded.value) return;
+    marksOverflow.value = el.scrollHeight > el.clientHeight + 2;
+  }
+
+  watch(displayMarks, () => nextTick(measureMarks));
+  watch(marksExpanded, (open) => {
+    if (!open) nextTick(measureMarks);
+  });
+
+  function clearMarks() {
+    filterMarks.value = [];
+    excludeMarks.value = [];
+    onFilterChange();
+  }
+
   const filteredCases = computed(() => {
-    // 未选平台且无 mark 时显示 0 个用例，避免初进页面误以为全部选中
-    if (!selPlatform.value && filterMarks.value.length === 0) {
+    // 未选平台且无任何 mark 筛选时显示 0 个用例，避免初进页面误以为全部选中
+    if (!selPlatform.value && filterMarks.value.length === 0 && excludeMarks.value.length === 0) {
       return [];
     }
 
@@ -282,9 +548,20 @@
       result = result.filter((c) => c.platform === selPlatform.value);
     }
 
-    // Mark 过滤：先按类级别 mark 过滤，再结合子场景 mark
+    // 排除：用例的 mark 池（文件级 + 场景级）命中任一排除 mark 则整个剔除
+    if (excludeMarks.value.length > 0) {
+      result = result.filter((c) => {
+        const pool = new Set<string>([
+          ...(c.marks || []),
+          ...(c.scenario_marks || []),
+        ]);
+        return !excludeMarks.value.some((m) => pool.has(m));
+      });
+    }
+
+    // Mark 过滤：文件级 mark 与场景级 mark（scenario_marks）合并判断；
+    // 后端没给 scenario_marks 时，用 /cases/with-mark 的文件列表兜底
     if (filterMarks.value.length > 0) {
-      // 收集所有已加载的 mark 文件列表
       const allMarkFiles = new Set<string>();
       for (const mark of filterMarks.value) {
         for (const fp of (markedFiles.value[mark] || [])) {
@@ -293,22 +570,34 @@
       }
 
       result = result.filter((c) => {
-        const cMarks: string[] = c.marks || [];
-        // 类级别 mark 匹配
-        const classMatch = filterMode.value === 'AND'
-          ? filterMarks.value.every((m) => cMarks.includes(m))
-          : filterMarks.value.some((m) => cMarks.includes(m));
-        if (classMatch) return true;
-        // 类级别不匹配时，检查子场景级别的 mark（通过 markedFiles 判断）
-        if (allMarkFiles.size > 0) {
-          return allMarkFiles.has(c.path);
-        }
-        return false;
+        const pool = new Set<string>([
+          ...(c.marks || []),
+          ...(c.scenario_marks || []),
+        ]);
+        const hit = filterMode.value === 'AND'
+          ? filterMarks.value.every((m) => pool.has(m))
+          : filterMarks.value.some((m) => pool.has(m));
+        if (hit) return true;
+        return allMarkFiles.size > 0 ? allMarkFiles.has(c.path) : false;
       });
     }
 
     return result;
   });
+
+  /** 用例的参数化场景总数：优先后端给的 scenario_count，其次场景名列表长度 */
+  function scenarioTotal(c: any): number {
+    return c?.scenario_count ?? c?.scenarios?.length ?? 0;
+  }
+
+  /** 当前筛选下，一个用例实际会命中的子场景数（未加载子场景时用总数兜底） */
+  function effectiveScenarioCount(c: any) {
+    const cache = scenariosCache.value[`case:${c.path}`];
+    if (cache?.loaded && cache.scenarios?.length) {
+      return filterScenarios(cache.scenarios).filter((s: any) => s.param_id).length;
+    }
+    return scenarioTotal(c);
+  }
 
   // 过滤命中的用例 ID 集合（用于批量勾选）
   const filteredCaseIds = computed(() => {
@@ -327,7 +616,7 @@
       (byPlatform[pf] = byPlatform[pf] || []).push(c);
     }
 
-    const KNOWN = PLATFORMS.map((p) => p.value);
+    const KNOWN: string[] = PLATFORMS.map((p) => p.value);
     // 平台单选：只构建当前平台的节点（含未注册平台的兜底名）
     const platformKeys = selPlatform.value
       ? [selPlatform.value].filter((p) => byPlatform[p])
@@ -344,16 +633,21 @@
           const cache = scenariosCache.value[caseId];
           const children: any[] = [];
           if (cache?.loaded && cache.scenarios?.length) {
-            for (const s of cache.scenarios) {
-              if (s.param_id) {
-                children.push({
-                  id: `scenario:${c.path}:${s.param_id}`,
-                  label: s.param_id,
-                  type: 'scenario',
-                  casePath: c.path,
-                  paramId: s.param_id,
-                });
-              }
+            // 按当前 Mark 筛选过滤子场景（场景级 marks 由后端场景索引提供）
+            const visible = filterScenarios(cache.scenarios);
+            for (const s of visible) {
+              if (!s.param_id) continue;
+              children.push({
+                // id 带 class_name：不同测试类下的同名 param_id 才不会撞 key
+                id: scenarioNodeId(c.path, s),
+                label: s.param_id,
+                type: 'scenario',
+                casePath: c.path,
+                paramId: s.param_id,
+                className: s.class_name || '',
+                scenarioMarks: s.marks || [],
+                nodeid: s.nodeid || '',
+              });
             }
           }
           return {
@@ -365,6 +659,8 @@
             marks: c.marks,
             caseRef: c,
             scenariosLoaded: !!cache?.loaded,
+            // 0/1 个场景表示没有可展开的子场景，不渲染「展开子场景」按钮
+            hasScenarios: scenarioTotal(c) > 1,
             children: children.length ? children : undefined,
           };
         });
@@ -378,12 +674,76 @@
   });
 
   function platformLabel(value: any) {
-    return PLATFORMS.find((p) => p.value === value)?.label || value;
+    return platformName(String(value || ''));
   }
 
-  function machineLabel(ip: string) {
+  function machineLabel(ip?: string) {
     const m = machines.value.find((m) => m.ip === ip);
-    return m?.label || m?.hostname || ip || '未选择';
+    return (m && machineName(m)) || ip || '未选择';
+  }
+
+  // ── 子场景：唯一 key、mark 过滤 ───────────────────────
+  /** 场景节点 id：必须含 class_name，否则同名 param_id 会撞 key */
+  function scenarioNodeId(casePath: string, s: any) {
+    return `scenario:${casePath}:${s.class_name || '-'}:${s.param_id}`;
+  }
+
+  /**
+   * 按当前 Mark 勾选过滤场景列表。
+   * 场景级 marks 由后端场景索引提供，AND=全部命中，OR=任一命中。
+   */
+  function filterScenarios(scenarios: any[]) {
+    const sel = filterMarks.value;
+    const exc = excludeMarks.value;
+    if (!sel?.length && !exc?.length) return scenarios;
+    return scenarios.filter((s: any) => {
+      const marks: string[] = s.marks || [];
+      // 排除优先：带排除 mark 的子场景直接隐藏
+      if (exc.length && exc.some((m: string) => marks.includes(m))) return false;
+      if (!sel?.length) return true;
+      // 场景没有单独的 mark 时继承所属用例文件的 mark（用例已通过上层筛选）
+      if (!marks.length) return true;
+      return filterMode.value === 'AND'
+        ? sel.every((m: string) => marks.includes(m))
+        : sel.some((m: string) => marks.includes(m));
+    });
+  }
+
+  /**
+   * 构造提交用的 -m 表达式：
+   * - 无排除 mark 时返回空串（继续提交 marks 列表，后端按 or 连接，保持原行为）
+   * - 有排除 mark 时按包含模式拼 "(a and b) and not c"；后端 mark_expr
+   *   优先于 marks 列表，排除语义才能传到执行端
+   */
+  function buildMarkExpr(): string {
+    const pos = filterMarks.value;
+    const neg = excludeMarks.value;
+    if (!neg.length) return '';
+    const parts: string[] = [];
+    if (pos.length) {
+      const joined = pos.join(filterMode.value === 'AND' ? ' and ' : ' or ');
+      parts.push(pos.length > 1 ? `(${joined})` : joined);
+    }
+    for (const m of neg) parts.push(`not ${m}`);
+    return parts.join(' and ');
+  }
+
+  /**
+   * 获取用例在当前 mark 筛选下的可见子场景数量（用于「展开子场景」按钮）
+   */
+  function getFilteredScenarioCount(c: any): number {
+    const cache = scenariosCache.value[`case:${c.path}`];
+    if (cache?.loaded && cache.scenarios?.length) {
+      return filterScenarios(cache.scenarios).filter((s: any) => s.param_id).length;
+    }
+    // 未加载时，尝试根据 mark 预估
+    if (filterMarks.value?.length && c.scenario_marks?.length) {
+      const caseMarks = new Set(c.scenario_marks);
+      const matchedMarks = filterMarks.value.filter((m: string) => caseMarks.has(m));
+      // 如果用例的 scenario_marks 完全不含当前 mark，返回 0
+      if (!matchedMarks.length) return 0;
+    }
+    return scenarioTotal(c);
   }
 
   // 测试参数展示字段与主题色（与系统语义色一致，半透明底不突兀）
@@ -407,10 +767,22 @@
     return out;
   });
 
-  function firstLine(doc: any) {
+  /** 预览 / 确认弹窗里展示的参数：远程开了参数覆盖时，版本 / 店铺 / Agent 换成覆盖值 */
+  const previewChips = computed(() => {
+    if (!overrideActive.value) return planChips.value;
+    const overridden = new Set(['version', 'shop', 'agent']);
+    const out = planChips.value.filter((c) => !overridden.has(c.key));
+    for (const f of PLAN_FIELDS) {
+      const v = overridden.has(f.key) ? overridePlan.value[f.key] : '';
+      if (v) out.push({ key: f.key, label: f.label, value: String(v), cls: f.cls });
+    }
+    return out;
+  });
+
+  function firstLine(doc: any, max = 40) {
     if (!doc) return '';
     const line = doc.split('\n')[0].trim();
-    return line.length > 40 ? line.slice(0, 40) + '…' : line;
+    return line.length > max ? line.slice(0, max) + '…' : line;
   }
 
   // ── 子场景加载 ──────────────────────────────────────
@@ -438,7 +810,7 @@
     }
   }
 
-  function onExpand(expandedKeys: any[], info: any) {
+  function onExpand(_expandedKeys: any[], info: any) {
     // 展开文件节点时自动加载子场景
     if (info?.expanded && info.node?.type === 'case') {
       loadScenarios(info.node);
@@ -450,17 +822,22 @@
     const nodes = info?.checkedNodes || [];
     // 收集勾选的用例文件
     checkedCases.value = nodes.filter((n: any) => n.type === 'case').map((n: any) => n.caseRef);
-    // 收集勾选的子场景 param_id，按文件分组
-    const scenarioMap: Record<string, string[]> = {};
+    // 收集勾选的子场景，按文件分组。存完整对象而不只是 param_id：
+    // 不同测试类下的同名 param_id 靠 className 区分
+    const scenarioMap: Record<string, any[]> = {};
     for (const n of nodes) {
       if (n.type === 'scenario' && n.casePath && n.paramId) {
-        (scenarioMap[n.casePath] = scenarioMap[n.casePath] || []).push(n.paramId);
+        (scenarioMap[n.casePath] = scenarioMap[n.casePath] || []).push({
+          paramId: n.paramId,
+          className: n.className || '',
+          nodeid: n.nodeid || '',
+        });
       }
     }
-    // 缓存到 checkedCases 上，供执行时拼 -k 参数
+    // 缓存到 checkedCases 上，供执行时拼 -k 参数与汇总表展示
     for (const c of checkedCases.value) {
-      const ids = scenarioMap[c.path];
-      c._selectedScenarios = ids?.length ? ids : undefined;
+      const picked = scenarioMap[c.path];
+      c._selectedScenarios = picked?.length ? picked : undefined;
     }
   }
 
@@ -482,12 +859,7 @@
   }
 
   function updateCheckedFromKeys() {
-    // 从 checkedKeys 反查 caseRef
-    const allNodes: any[] = [];
-    for (const pf of Object.values(allCases.value)) {
-      // allCases.value 是扁平的，直接匹配
-    }
-    // 改用 tree 遍历方式重建 checkedCases
+    // 从 checkedKeys 反查 caseRef（allCases 是扁平列表，按 case:<path> 直接匹配）
     const pathToCase = new Map<string, any>();
     for (const c of allCases.value) {
       pathToCase.set(`case:${c.path}`, c);
@@ -501,6 +873,26 @@
   function clearChecked() {
     checkedKeys.value = [];
     checkedCases.value = [];
+  }
+
+  function markState(mark: string): '' | 'include' | 'exclude' {
+    if (filterMarks.value.includes(mark)) return 'include';
+    if (excludeMarks.value.includes(mark)) return 'exclude';
+    return '';
+  }
+
+  // 包含 → 排除 → 取消
+  function cycleMark(mark: string) {
+    const state = markState(mark);
+    if (state === 'include') {
+      filterMarks.value = filterMarks.value.filter((m) => m !== mark);
+      excludeMarks.value = [...excludeMarks.value, mark];
+    } else if (state === 'exclude') {
+      excludeMarks.value = excludeMarks.value.filter((m) => m !== mark);
+    } else {
+      filterMarks.value = [...filterMarks.value, mark];
+    }
+    onFilterChange();
   }
 
   function onFilterChange() {
@@ -524,6 +916,13 @@
     );
     updateCheckedFromKeys();
     expandedKeys.value = treeData.value.map((n: any) => n.id);
+    if (overrideOn.value) resetOverridePlan();
+  }
+
+  function onPlatformSelect(p: string) {
+    if (p === selPlatform.value) return;
+    selPlatform.value = p;
+    onPlatformChange();
   }
 
   async function fetchMarkedFiles() {
@@ -563,16 +962,23 @@
     }
   }
 
-  async function run() {
+  /** 点「执行」只做校验并开确认弹窗，真正执行在 confirmRun */
+  function run() {
     if (!checkedCases.value.length) {
       message.warning('请先勾选用例');
       return;
     }
+    if (runScope.value === 'remote' && !targetMachine.value) {
+      message.warning('请选择执行机器');
+      return;
+    }
+    confirmVisible.value = true;
+  }
+
+  /** 弹窗确认后真正下发 */
+  async function confirmRun() {
+    confirmVisible.value = false;
     if (runScope.value === 'remote') {
-      if (!targetMachine.value) {
-        message.warning('请选择执行机器');
-        return;
-      }
       running.value = true;
       try {
         await runRemote();
@@ -586,29 +992,39 @@
       const targets = checkedCases.value.map((c) => c.path);
       const payload: any = { targets };
 
-      // 如果选中有子场景，按文件分组拼接 -k 参数
-      const hasScenario = checkedCases.value.some((c) => c._selectedScenarios?.length);
-      if (hasScenario) {
-        const argsMap: Record<string, string[]> = {};
-        for (const c of checkedCases.value) {
-          if (c._selectedScenarios?.length) {
-            (argsMap[c.path] = argsMap[c.path] || []).push(
-              ...c._selectedScenarios.map((id: string) => `"${id}"`),
-            );
-          }
-        }
-        // 每个文件一个 -k 参数
-        payload.args = [];
-        for (const [path, ids] of Object.entries(argsMap)) {
-          payload.args.push('-k', ids.join(' or '));
-        }
+      // 勾了子场景时拼 -k：带类名的用 "ClassName and param_id" 区分同名场景
+      const picked = checkedCases.value.flatMap((c) => c._selectedScenarios || []);
+      if (picked.length) {
+        const exprs = picked.map((s: any) =>
+          s.className ? `(${s.className} and "${s.paramId}")` : `"${s.paramId}"`,
+        );
+        payload.args = ['-k', exprs.join(' or ')];
+      }
+
+      // marks / mark_expr：勾了排除 mark 时拼带 and not 的表达式
+      // （后端 mark_expr 优先于 marks），否则保持提交 marks 列表
+      const markExpr = buildMarkExpr();
+      if (markExpr) {
+        payload.mark_expr = markExpr;
+      } else if (filterMarks.value.length > 0) {
+        payload.marks = filterMarks.value;
       }
 
       if (taskName.value.trim()) payload.name = taskName.value.trim();
       const { data } = await http.post('/cases/execute-batch', payload);
-      message.success(
-        `已提交本机执行（任务 ${data.task_id.slice(0, 8)}…），请到「任务记录」查看进度`,
-      );
+      const taskId: string = data.task_id;
+      message.success({
+        content: () =>
+          h('span', [
+            `已提交本机执行（任务 ${taskId.slice(0, 8)}…），请到「任务记录」查看进度 `,
+            h(
+              'a',
+              { onClick: () => router.push(`/test/monitor?mode=local&focus=${encodeURIComponent(taskId)}`) },
+              '查看任务 →',
+            ),
+          ]),
+        duration: 5,
+      });
     } catch (e: any) {
       message.error(e.response?.data?.error || '提交执行失败');
     } finally {
@@ -617,6 +1033,7 @@
   }
 
   // 远程执行：按平台分组后逐个下发到目标机器，计划参数用「测试参数」该平台的默认值
+  // （开了参数覆盖时当前平台用覆盖值）
   async function runRemote() {
     const groups: Record<string, string[]> = {};
     for (const c of checkedCases.value) {
@@ -627,17 +1044,25 @@
       message.info('远程执行按整个用例文件下发（子场景级过滤仅本机生效）');
     }
 
+    // 排除 mark 生效时提交 mark_expr（后端优先于 marks 列表）
+    const markExpr = buildMarkExpr();
     const submitted: string[] = [];
     for (const [p, paths] of Object.entries(groups)) {
-      const cfg = plan.value[p] || {};
+      const cfg = overrideOn.value && p === selPlatform.value ? overridePlan.value : plan.value[p] || {};
+      const taskPlan: TestPlan = { version: cfg.version || '', shop: cfg.shop || '', agent: cfg.agent || '' };
+      const req: SubmitTaskRequest = {
+        target_machine: targetMachine.value || '',
+        platform: p,
+        cases: paths,
+        plan: taskPlan,
+        marks: markExpr ? undefined : (filterMarks.value.length ? filterMarks.value : undefined),
+        mark_expr: markExpr || undefined,
+        skip_install: skipInstall.value || undefined,
+        keep_alive: keepAlive.value || undefined,
+        name: taskName.value.trim() || undefined,
+      };
       try {
-        const res = await submitTask({
-          target_machine: targetMachine.value,
-          platform: p,
-          cases: paths,
-          plan: { version: cfg.version || '', shop: cfg.shop || '', agent: cfg.agent || '' },
-          name: taskName.value.trim() || undefined,
-        });
+        const res = await submitTask(req);
         if (res.data.success && res.data.task_id) {
           submitted.push(res.data.task_id);
         } else {
@@ -650,13 +1075,114 @@
 
     if (submitted.length) {
       message.success(`已下发 ${submitted.length} 个远程任务到 ${machineLabel(targetMachine.value)}`);
-      // 单任务直达详情，多任务到「任务记录」统一查看
-      if (submitted.length === 1) {
-        router.push(`/test/monitor/${submitted[0]}`);
-      } else {
-        router.push('/test/monitor');
+      // 落到「任务记录」的远程视图并打开第一个任务；多任务时其余的在同一列表里
+      router.push(`/test/monitor?mode=remote&focus=${encodeURIComponent(submitted[0])}`);
+    }
+  }
+
+  // ── 保存为定时任务：按跨页约定写 sessionStorage 后跳到定时任务页的新建弹窗 ──
+  function saveAsSchedule() {
+    const picked = checkedCases.value.filter((c) => c.platform === selPlatform.value);
+    if (!picked.length) {
+      message.warning('请先勾选当前平台的用例');
+      return;
+    }
+    if (picked.length < checkedCases.value.length) {
+      message.warning(`已忽略 ${checkedCases.value.length - picked.length} 个非${platformLabel(selPlatform.value)}平台的用例`);
+    }
+    if (picked.some((c) => c._selectedScenarios?.length)) {
+      message.info('定时任务按整个用例文件执行，已选的子场景不会单独保存');
+    }
+    const markExpr = buildMarkExpr();
+    const prefill = {
+      name: taskName.value.trim() || undefined,
+      platform: selPlatform.value,
+      cases: picked.map((c) => c.file || c.path),
+      marks: filterMarks.value.length ? [...filterMarks.value] : undefined,
+      mark_expr: markExpr || undefined,
+      machine: runScope.value === 'remote' ? targetMachine.value : undefined,
+    };
+    sessionStorage.setItem(SCHEDULE_PREFILL_KEY, JSON.stringify(prefill));
+    router.push('/test/schedule?prefill=1');
+  }
+
+  // ── 预选用例重跑（?preselect=1）：按 nodeid 的文件部分精确匹配，不行再按文件名 / 函数名兜底 ──
+  const normPath = (s: string) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '');
+
+  function matchPreselect(nodeid: string, platform?: string) {
+    const n = normPath(nodeid);
+    const filePart = n.split('::')[0];
+    const pool = platform ? allCases.value.filter((c) => c.platform === platform) : allCases.value;
+    const exact = pool.find((c) => {
+      const abs = normPath(c.path);
+      const rel = normPath(c.file);
+      return filePart === rel || filePart === `tests/${rel}` || filePart === abs || abs.endsWith(`/${filePart}`);
+    });
+    if (exact) return exact;
+    // 兜底：文件挪过目录、或只传了函数名（:: 最后一段去掉 [参数]）时按用例名对
+    const fileStem = filePart.split('/').pop()?.replace(/\.py$/, '') || '';
+    const funcName = n.split('::').pop()?.replace(/\[.*$/, '') || '';
+    return pool.find((c) => c.name === fileStem) || pool.find((c) => c.name === funcName);
+  }
+
+  async function applyPreselect() {
+    if (!route.query.preselect) return;
+    const raw = sessionStorage.getItem(PRESELECT_KEY);
+    sessionStorage.removeItem(PRESELECT_KEY);
+    const { preselect: _p, ...rest } = route.query;
+    router.replace({ path: route.path, query: rest });
+    if (!raw) return;
+    let data: Partial<CasePreselect>;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      message.warning('带入的用例数据无法解析');
+      return;
+    }
+    const ids = Array.isArray(data.cases) ? data.cases.filter(Boolean) : [];
+    if (!ids.length) return;
+    if (!allCases.value.length) {
+      message.warning('用例列表加载失败，无法带入用例');
+      return;
+    }
+
+    if (data.mode === 'local' || data.mode === 'remote') runScope.value = data.mode;
+    if (data.machine && remoteMachines.value.some((m) => m.ip === data.machine)) {
+      targetMachine.value = data.machine;
+      runScope.value = 'remote';
+    }
+
+    const knownPlatform = PLATFORMS.some((p) => p.value === data.platform) ? data.platform : undefined;
+    const matched = new Map<string, any>();
+    let hitCount = 0;
+    for (const id of ids) {
+      const c = matchPreselect(id, knownPlatform);
+      if (c) {
+        hitCount += 1;
+        matched.set(c.path, c);
       }
     }
+    const missed = ids.length - hitCount;
+    const cases = [...matched.values()];
+    const platform = knownPlatform || cases[0]?.platform;
+    if (platform && platform !== selPlatform.value) {
+      selPlatform.value = platform;
+      onPlatformChange();
+    }
+
+    const keys = cases.filter((c) => c.platform === selPlatform.value).map((c) => `case:${c.path}`);
+    checkedKeys.value = [...new Set([...checkedKeys.value, ...keys])];
+    updateCheckedFromKeys();
+    expandedKeys.value = treeData.value.map((n: any) => n.id);
+
+    const source = data.source ? `（${data.source}）` : '';
+    if (keys.length) {
+      message.success(`已带入 ${hitCount} 个用例${source}，按用例文件勾选了 ${keys.length} 个`, 5);
+    }
+    if (cases.length > keys.length) {
+      message.warning(`${cases.length - keys.length} 个用例文件不属于${platformLabel(selPlatform.value)}，未勾选`, 5);
+    }
+    if (missed) message.warning(`${missed} 个用例在当前用例列表里没找到，未带入`, 5);
   }
 
   // 加载执行机器（远程作用域用），支持 URL ?machine=<ip> 预选（机器管理「执行任务」跳转）
@@ -668,12 +1194,25 @@
       machines.value = [];
     }
     const q = route.query.machine as string | undefined;
-    if (q && machines.value.some((m) => m.ip === q)) {
+    if (q && machines.value.some((m) => m.ip === q && m.is_local)) {
+      // 指定的是控制台所在机器：走「本机」执行位置
+      runScope.value = 'local';
+    } else if (q && machines.value.some((m) => m.ip === q && !m.is_local)) {
       targetMachine.value = q;
       runScope.value = 'remote';
-      return;
+    } else if (!targetMachine.value && runScope.value === 'remote') {
+      // 自动选择空闲且在线的机器
+      const idle = remoteMachines.value.find((m) => m.status === 'online' && !m.current_task);
+      if (idle) {
+        targetMachine.value = idle.ip;
+      } else {
+        // 没有空闲机器则选第一台在线的
+        const online = remoteMachines.value.find((m) => m.status === 'online');
+        if (online) {
+          targetMachine.value = online.ip;
+        }
+      }
     }
-    targetMachine.value = machines.value.find((m) => m.idle)?.ip || '';
   }
 
   async function loadPlan() {
@@ -685,19 +1224,49 @@
     }
   }
 
-  onMounted(() => {
-    reload();
+  onMounted(async () => {
     loadPlan();
-    loadMachines();
+    if (typeof ResizeObserver !== 'undefined' && markBox.value) {
+      markObserver = new ResizeObserver(() => measureMarks());
+      markObserver.observe(markBox.value);
+    }
+    // 预选用例要等用例列表和机器列表都到了再套用
+    await Promise.all([reload(), loadMachines()]);
+    await applyPreselect();
   });
+
+  onBeforeUnmount(() => markObserver?.disconnect());
 </script>
 
 <style scoped>
 .page {
-  height: 100%;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.run-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+  box-shadow: 0 -4px 16px rgba(var(--fg-rgb), 0.06);
+}
+.run-bar__summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.run-bar__summary strong {
+  color: var(--text-primary);
+  font-size: var(--vben-font-size-lg);
+  font-variant-numeric: tabular-nums;
 }
 .filter-card {
   flex-shrink: 0;
@@ -714,21 +1283,78 @@
   flex-wrap: wrap;
 }
 .filter-label {
-  color: var(--accent);
+  color: var(--text-secondary);
   font-size: var(--vben-font-size-base);
-  font-weight: 700;
+  font-weight: 600;
   min-width: 48px;
-  line-height: 22px;
+  line-height: 26px;
+  white-space: nowrap;
 }
-.mark-desc {
+.label-tip {
+  margin-left: 2px;
   color: var(--text-muted);
+  font-size: 12px;
+  cursor: help;
+}
+.mark-area {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.mark-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  width: 100%;
+  min-width: 0;
+}
+/* 两行：chip 高 26px + 行距 6px */
+.mark-chips.collapsed {
+  max-height: 58px;
+  overflow: hidden;
+}
+.mark-more {
   font-size: var(--vben-font-size-sm);
 }
-.mark-checkbox-group {
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  gap: 2px 12px;
-  align-items: start;
+.mark-summary {
+  color: var(--text-secondary);
+  font-size: var(--vben-font-size-sm);
+}
+.mark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: var(--vben-font-size-sm);
+  line-height: 20px;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    border-color 150ms ease-out,
+    background-color 150ms ease-out;
+}
+.mark-chip:hover {
+  border-color: var(--border-input);
+  color: var(--text-primary);
+}
+.mark-chip.include {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+.mark-chip.exclude {
+  border-color: rgba(var(--fg-rgb), 0.3);
+  background: rgba(var(--fg-rgb), 0.05);
+  color: var(--text-muted);
+  text-decoration: line-through;
 }
 .filter-actions {
   display: flex;
@@ -739,13 +1365,13 @@
   border-top: 1px dashed var(--border-color);
 }
 .hit-count {
-  color: var(--accent);
+  color: var(--text-secondary);
   font-size: var(--vben-font-size-base);
-  font-weight: 600;
 }
 .hit-count strong {
-  color: var(--error-color);
+  color: var(--accent);
   font-size: var(--vben-font-size-lg);
+  font-variant-numeric: tabular-nums;
 }
 .radio-and.ant-radio-button-wrapper-checked {
   border-color: var(--accent);
@@ -753,13 +1379,13 @@
 }
 .radio-or.ant-radio-button-wrapper-checked {
   border-color: var(--warning-color);
-  color: var(--warning-color);
+  color: var(--hue-orange-text);
 }
 .grow {
   display: flex;
   flex-direction: column;
 }
-.grow :deep(.el-card__body) {
+.grow :deep(.ant-card-body) {
   display: flex;
   flex-direction: column;
   max-height: 50vh;
@@ -770,15 +1396,54 @@
   display: flex;
   flex-direction: column;
   min-height: 200px;
+  background: var(--bg-card);
 }
-.grow-fill :deep(.el-card__body) {
+.grow-fill :deep(.ant-card-body) {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  background: var(--bg-card);
 }
-.grow-fill :deep(.el-table) {
+.grow-fill :deep(.ant-table-wrapper) {
   flex: 1;
+}
+.theme-table {
+  background: var(--bg-card);
+}
+.theme-table :deep(.ant-table) {
+  background: var(--bg-card);
+}
+.theme-table :deep(.ant-table-tbody > tr > td) {
+  background: var(--bg-card);
+}
+.theme-table :deep(.ant-table-thead > tr > th) {
+  background: var(--bg-card-alt);
+}
+.theme-table :deep(.ant-table-expanded-row > td) {
+  background: var(--bg-card-alt);
+}
+.case-name {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.case-doc-line {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--vben-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-expand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 4px;
+}
+.doc-expand__title {
+  color: var(--text-secondary);
+  font-size: var(--vben-font-size-sm);
+  font-weight: 600;
 }
 .toolbar {
   display: flex;
@@ -805,17 +1470,75 @@
 }
 .plan-row {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
   font-size: var(--vben-font-size-sm);
 }
-.plan-platform {
-  color: var(--accent);
+.plan-label {
+  color: var(--text-secondary);
   font-weight: 600;
-  min-width: 48px;
 }
 .plan-params {
   color: var(--text-muted);
+}
+.plan-edit {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.m-0 {
+  margin: 0;
+}
+.ml-1 {
+  margin-left: 4px;
+}
+.hint-sm {
+  color: var(--text-muted);
+  font-size: var(--vben-font-size-sm);
+}
+/* 远程高级选项：ghost 折叠区，表头贴着参数预览 */
+.adv-collapse {
+  margin-top: 8px;
+}
+.adv-collapse :deep(.ant-collapse-header) {
+  padding: 4px 0 !important;
+  align-items: center !important;
+}
+.adv-collapse :deep(.ant-collapse-content-box) {
+  padding: 4px 0 0 22px !important;
+}
+.adv-title {
+  color: var(--text-secondary);
+  font-size: var(--vben-font-size-sm);
+  font-weight: 600;
+}
+.adv-title .anticon {
+  margin-right: 4px;
+}
+.adv-summary {
+  margin-left: 6px;
+  color: var(--hue-orange-text);
+  font-size: var(--vben-font-size-sm);
+}
+.adv-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+.override-form {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-color);
+  border-radius: 6px;
+  row-gap: 8px;
+}
+.override-form :deep(.plan-params-form) {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.override-form :deep(.ant-form-item-control-input-content) {
+  width: 220px;
 }
 /* 测试参数彩色 chips：字段色与系统语义色一致，浅半透明底不突兀 */
 .plan-chip {
@@ -827,28 +1550,28 @@
   line-height: 22px;
 }
 .pp-version {
-  color: #0090ff;
-  background: rgba(0, 144, 255, 0.12);
+  color: var(--hue-blue-text);
+  background: rgba(var(--hue-blue-rgb), 0.12);
 }
 .pp-install {
-  color: #f76b15;
-  background: rgba(247, 107, 21, 0.12);
+  color: var(--hue-orange-text);
+  background: rgba(var(--hue-orange-rgb), 0.12);
 }
 .pp-shop {
-  color: #30a46c;
-  background: rgba(48, 164, 108, 0.12);
+  color: var(--hue-green-text);
+  background: rgba(var(--hue-green-rgb), 0.12);
 }
 .pp-agent {
   color: var(--accent);
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(var(--accent-rgb), 0.12);
 }
 .pp-download {
-  color: #7c3aed;
-  background: rgba(124, 58, 237, 0.12);
+  color: var(--hue-violet-text);
+  background: rgba(var(--hue-violet-rgb), 0.12);
 }
 .pp-other {
   color: var(--text-secondary);
-  background: rgba(96, 100, 108, 0.12);
+  background: rgba(var(--hue-slate-rgb), 0.12);
 }
 .hdr {
   display: flex;
@@ -898,5 +1621,75 @@
   line-height: 16px;
   padding: 0 4px;
   margin: 0 2px;
+}
+
+/* 二次确认弹窗 */
+.confirm-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+.confirm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.confirm-row.warn {
+  background: rgba(var(--hue-orange-rgb), 0.08);
+  padding: 6px;
+  border-radius: 4px;
+}
+.confirm-label {
+  min-width: 80px;
+  color: var(--text-primary);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.confirm-value {
+  flex: 1;
+  color: var(--text-primary);
+}
+.confirm-value.strong {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--accent);
+}
+.confirm-value.hint {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.plan-chip-mini {
+  display: inline-block;
+  padding: 2px 8px;
+  margin-right: 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+}
+
+/* 已选子场景展示 */
+.scenario-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.scenario-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: rgba(var(--hue-green-rgb), 0.1);
+  color: var(--hue-green-text);
+  border: 1px solid rgba(var(--hue-green-rgb), 0.2);
+}
+.node-class {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.6;
+  margin-left: 4px;
 }
 </style>

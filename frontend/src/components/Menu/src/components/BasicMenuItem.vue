@@ -1,5 +1,5 @@
 <template>
-  <Menu.Item :key="item.path">
+  <Menu.Item :key="item.path" :class="{ 'menu-item--divider': item.meta?.menuDivider }">
     <MenuItemContent v-bind="$props" :item="item" />
   </Menu.Item>
 </template>

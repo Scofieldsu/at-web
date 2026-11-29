@@ -10,7 +10,7 @@ import {
   InputNumberItem,
 } from './components';
 
-import { AppDarkModeToggle } from '@/components/Application';
+import { AppThemePicker } from '@/components/Application';
 import './setting-drawer.less';
 
 import { MenuTypeEnum, TriggerEnum } from '@/enums/menuEnum';
@@ -39,7 +39,7 @@ import {
 //   SIDE_BAR_BG_COLOR_LIST,
 //   APP_PRESET_COLOR_LIST,
 // } from '@/settings/designSetting';
-import { SIDE_BAR_BG_COLOR_LIST } from '@/settings/designSetting';
+import { SIDE_BAR_BG_COLOR_LIST, APP_PRESET_COLOR_LIST } from '@/settings/designSetting';
 
 const { t } = useI18n();
 
@@ -57,7 +57,7 @@ export default defineComponent({
       getGrayMode,
       getLockTime,
       getShowDarkModeToggle,
-      // getThemeColor,
+      getThemeColor,
     } = useRootSetting();
 
     const { getOpenPageLoading, getBasicTransition, getEnableTransition, getOpenNProgress } =
@@ -145,6 +145,16 @@ export default defineComponent({
     //     />
     //   );
     // }
+
+    function renderMainTheme() {
+      return (
+        <ThemeColorPicker
+          colorList={APP_PRESET_COLOR_LIST}
+          def={unref(getThemeColor)}
+          event={HandlerEnum.CHANGE_THEME_COLOR}
+        />
+      );
+    }
 
     /**
      * @description:
@@ -421,6 +431,30 @@ export default defineComponent({
         }}
       >
         <div class="setting-drawer-content">
+          <div class="setting-section">
+            <div class="setting-section-title">
+              <span class="setting-section-icon">🌗</span>
+              <span class="setting-section-text">界面主题</span>
+            </div>
+            <div class="setting-section-desc">晴空 / 曜石 / 水墨 / 绯红，页面、菜单、字体整体切换</div>
+            <div class="setting-section-body" style={{ padding: '8px 0' }}>
+              <AppThemePicker variant="cards" />
+            </div>
+          </div>
+
+          <Divider />
+
+          <div class="setting-section">
+            <div class="setting-section-title">
+              <span class="setting-section-icon">🎨</span>
+              <span class="setting-section-text">主题色</span>
+            </div>
+            <div class="setting-section-desc">选择系统主题颜色</div>
+            {renderMainTheme()}
+          </div>
+
+          <Divider />
+
           <div class="setting-section">
             <div class="setting-section-title">
               <span class="setting-section-icon">🎨</span>

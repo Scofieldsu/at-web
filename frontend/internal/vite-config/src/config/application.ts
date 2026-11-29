@@ -67,7 +67,9 @@ function defineApplicationConfig(defineOptions: DefineOptions = {}) {
             entryFileNames: 'assets/entry/[name]-[hash].js',
             manualChunks: {
               vue: ['vue', 'pinia', 'vue-router'],
-              antd: ['ant-design-vue', '@ant-design/icons-vue'],
+              antd: ['ant-design-vue'],
+              'antd-icons': ['@ant-design/icons-vue'],
+              vxe: ['vxe-table', 'vxe-pc-ui'],
             },
           },
         },

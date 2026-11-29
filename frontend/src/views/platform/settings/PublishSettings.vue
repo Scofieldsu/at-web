@@ -10,22 +10,31 @@
       </ul>
     </HelpPanel>
 
+    <div class="status-bar">
+      <span class="stat">
+        <span class="dot" :class="{ ok: form.enabled }" />自动发布
+        <span v-if="form.enabled">已开启</span>
+        <span v-else class="warn-text">未开启</span>
+      </span>
+      <span class="stat">目标：{{ ENV_LABEL[form.targetEnv] }}</span>
+      <span class="stat">
+        策略：{{ STRATEGY_LABEL[form.strategy] }}
+        <template v-if="form.strategy === 'canary'">（{{ form.canaryPercent }}%）</template>
+      </span>
+      <span class="stat">
+        回滚：{{ form.autoRollback ? `自动，监控 ${form.rollbackCheckMinutes} 分钟` : '手动' }}
+      </span>
+      <span v-if="dirty" class="stat warn-text">有未保存的修改</span>
+      <span class="grow" />
+      <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
+        <SaveOutlined />保存
+      </a-button>
+    </div>
+
     <a-card class="theme-card">
       <template #title>
-        <div class="hdr">
-          <span class="sec-title tint-orange"><RocketOutlined />自动发布</span>
-          <a-button type="primary" size="small" :loading="saving" :disabled="isReadOnly" @click="save">
-            保存
-          </a-button>
-        </div>
+        <span class="sec-title tint-orange"><RocketOutlined />自动发布</span>
       </template>
-
-      <a-alert
-        class="mb-3"
-        type="info"
-        show-icon
-        message="测试通过后自动发布到指定环境。可设置发布条件、目标环境和发布策略。"
-      />
 
       <a-form layout="vertical" class="compact-form">
         <a-form-item label="启用自动发布">
@@ -112,11 +121,11 @@
 </template>
 
 <script lang="ts" setup>
-  import { reactive, ref } from 'vue';
+  import { computed, reactive, ref } from 'vue';
   import { message } from 'ant-design-vue';
   import type { Dayjs } from 'dayjs';
   import dayjs from 'dayjs';
-  import { ApiOutlined, HistoryOutlined, RocketOutlined } from '@ant-design/icons-vue';
+  import { ApiOutlined, HistoryOutlined, RocketOutlined, SaveOutlined } from '@ant-design/icons-vue';
   import HelpPanel from './components/HelpPanel.vue';
   import { useSettingsPermission } from './lib/permissions';
   import { validatePublish } from './lib/validators';
@@ -157,6 +166,19 @@
   };
 
   const form = reactive<FormData>(loadSettings());
+
+  const ENV_LABEL: Record<FormData['targetEnv'], string> = {
+    staging: '预发布环境',
+    production: '生产环境',
+    both: '预发布 + 生产',
+  };
+  const STRATEGY_LABEL: Record<FormData['strategy'], string> = {
+    immediate: '立即发布',
+    scheduled: '定时发布',
+    canary: '灰度发布',
+    blue_green: '蓝绿部署',
+  };
+  const dirty = computed(() => serialize() !== originalData.value);
 
   function serialize(): string {
     return JSON.stringify({ ...form, scheduledTime: form.scheduledTime?.toISOString() });
@@ -210,21 +232,13 @@
 </script>
 
 <style lang="less" scoped>
-  .publish-settings {
-    .hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
+  @import './layout.less';
 
+  .outline-buttons();
+
+  .publish-settings {
     .compact-form :deep(.ant-form-item) {
       margin-bottom: 16px;
-    }
-
-    .hint {
-      margin-top: 4px;
-      font-size: 12px;
-      color: var(--vben-text-tertiary);
     }
   }
 </style>

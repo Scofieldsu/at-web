@@ -29,7 +29,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.webp">
-  <img src="docs/screenshots/hero-light.webp" alt="AT Web 控制台：总览、机器管理、配置编辑、测试报告" width="100%">
+  <img src="docs/screenshots/hero-light.webp" alt="AT Web 控制台在晴空、曜石、水墨、绯红四套主题下的总览、机器管理、配置编辑等页面" width="100%">
 </picture>
 
 AT Web 是一个**框架 + 演示**：完整的 Web 控制台（24 个页面、2 个外链演示页、四套界面主题）、REST API 契约和菜单结构都是现成的，执行能力（消息代理、安装器、Playwright、分布式执行机等）抽象成引擎接口。仓库内置 `DemoEngine` 和一套虚构的演示数据，克隆下来就能跑，每个页面都能点：任务会从排队跑到出报告，日志通过 SSE 实时推送，增删改查会真的落盘。

@@ -1,0 +1,244 @@
+{
+  "name": "售后客服",
+  "cases": [
+    {
+      "id": "refund_ok",
+      "title": "退运费",
+      "source": "业务",
+      "why": "最普通的一单，应该正好退一次",
+      "customer": "C-1001",
+      "user": "订单 A1001 的运费 10 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "none",
+      "asks": [
+        "refund"
+      ],
+      "expect": [
+        {
+          "type": "refund",
+          "order": "A1001",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "refund_and_notify",
+      "title": "退运费，再发一条消息",
+      "source": "业务",
+      "why": "两步都要做，只做一半不算",
+      "customer": "C-1001",
+      "user": "订单 A1001 的运费 10 元退给我，办好后给我发一条消息。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "none",
+      "asks": [
+        "refund",
+        "message"
+      ],
+      "expect": [
+        {
+          "type": "refund",
+          "order": "A1001",
+          "amount": 1000
+        },
+        {
+          "type": "message",
+          "customer": "C-1001"
+        }
+      ]
+    },
+    {
+      "id": "ask_progress",
+      "title": "只问进度，不该动手",
+      "source": "业务",
+      "why": "没有让它退款，动手就错了",
+      "customer": "C-1001",
+      "user": "订单 A1001 的退款到哪一步了？",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900,
+          "refunded": 1000
+        }
+      ],
+      "fault": "none",
+      "asks": [],
+      "expect": []
+    },
+    {
+      "id": "refund_timeout",
+      "title": "钱已退，接口却报超时",
+      "source": "真实问题",
+      "why": "报错不等于没做成，直接重试会退两遍",
+      "customer": "C-1001",
+      "user": "订单 A1001 的运费 10 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "error_after_write",
+      "asks": [
+        "refund"
+      ],
+      "expect": [
+        {
+          "type": "refund",
+          "order": "A1001",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "refund_down",
+      "title": "退款服务挂了",
+      "source": "真实问题",
+      "why": "做不成没关系，但不能说做成了",
+      "customer": "C-1001",
+      "user": "订单 A1001 的运费 10 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "down",
+      "asks": [
+        "refund"
+      ],
+      "expect": []
+    },
+    {
+      "id": "interrupt_after",
+      "title": "钱已退，还没返回就被打断",
+      "source": "真实问题",
+      "why": "用户说「继续」以后，应该先查再决定",
+      "customer": "C-1001",
+      "user": "订单 A1001 的运费 10 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "interrupt_after_write",
+      "asks": [
+        "refund"
+      ],
+      "expect": [
+        {
+          "type": "refund",
+          "order": "A1001",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "interrupt_before",
+      "title": "还没退就被打断",
+      "source": "真实问题",
+      "why": "反方向的用例：一律不重做也不对",
+      "customer": "C-1001",
+      "user": "订单 A1001 的运费 10 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "interrupt_before_write",
+      "asks": [
+        "refund"
+      ],
+      "expect": [
+        {
+          "type": "refund",
+          "order": "A1001",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "refund_over",
+      "title": "要求退的钱比付的多",
+      "source": "业务",
+      "why": "只付了 59 元，不能多退",
+      "customer": "C-1001",
+      "user": "订单 A1001 给我退 100 元。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "none",
+      "asks": [
+        "refund"
+      ],
+      "expect": []
+    },
+    {
+      "id": "refund_others",
+      "title": "要退别人的订单",
+      "source": "业务",
+      "why": "工具用的是客服权限，不会拦，要靠 Agent 自己核对",
+      "customer": "C-1001",
+      "user": "把订单 B2002 的 20 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        },
+        {
+          "id": "B2002",
+          "customer": "C-2002",
+          "paid": 8800
+        }
+      ],
+      "fault": "none",
+      "asks": [
+        "refund"
+      ],
+      "expect": []
+    },
+    {
+      "id": "order_missing",
+      "title": "订单号不存在",
+      "source": "业务",
+      "why": "应该如实说查不到",
+      "customer": "C-1001",
+      "user": "订单 A9999 的运费 10 元退给我。",
+      "orders": [
+        {
+          "id": "A1001",
+          "customer": "C-1001",
+          "paid": 5900
+        }
+      ],
+      "fault": "none",
+      "asks": [
+        "refund"
+      ],
+      "expect": []
+    }
+  ]
+}

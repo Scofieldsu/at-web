@@ -55,6 +55,9 @@ def create_app(app_config: AppConfig | None = None) -> Flask:
     from .seed import seed_all
     platforms = runtime.platforms()
     seed_all(project_root, platforms)
+    from .modules.agent_eval import service as _agent_eval
+    _agent_eval.seed()
+    _agent_eval.recover()
 
     app = Flask(__name__)
     app.secret_key = os.getenv("AT_WEB_SECRET_KEY", "at-web-demo-secret-change-me")

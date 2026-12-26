@@ -4,7 +4,7 @@
 
 <p><b>通用自动化测试平台框架</b>：开箱即跑的 Web 控制台，执行能力由可插拔引擎提供</p>
 
-<p><sub>A pluggable test-automation console · 24 pages · 4 themes · live demo data</sub></p>
+<p><sub>A pluggable test-automation console · 25 pages · 4 themes · live demo data</sub></p>
 
 <p>
   <img src="https://img.shields.io/badge/Vue-3.4-42b883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.4">
@@ -23,6 +23,7 @@
   <a href="#四套主题">四套主题</a> ·
   <a href="#界面一览">界面一览</a> ·
   <a href="#架构">架构</a> ·
+  <a href="#agent-评测">Agent 评测</a> ·
   <a href="#接入真实能力">接入真实能力</a> ·
   <a href="https://github.com/Scofieldsu/at-web-theme-kit">设计系统 at-web-theme-kit</a>
 </p>
@@ -34,7 +35,7 @@
   <img src="docs/screenshots/hero-light.webp" alt="AT Web 控制台在晴空、曜石、水墨、绯红四套主题下的总览、机器管理、配置编辑等页面" width="100%">
 </picture>
 
-AT Web 是一个**框架 + 演示**：完整的 Web 控制台（24 个页面、2 个外链演示页、四套界面主题）、REST API 契约和菜单结构都是现成的，执行能力（消息代理、安装器、Playwright、分布式执行机等）抽象成引擎接口。仓库内置 `DemoEngine` 和一套虚构的演示数据，克隆下来就能跑，每个页面都能点：任务会从排队跑到出报告，日志通过 SSE 实时推送，增删改查会真的落盘。
+AT Web 是一个**框架 + 演示**：完整的 Web 控制台（25 个页面、2 个外链演示页、四套界面主题）、REST API 契约和菜单结构都是现成的，执行能力（消息代理、安装器、Playwright、分布式执行机等）抽象成引擎接口。仓库内置 `DemoEngine` 和一套虚构的演示数据，克隆下来就能跑，每个页面都能点：任务会从排队跑到出报告，日志通过 SSE 实时推送，增删改查会真的落盘。
 
 ## 亮点
 
@@ -43,6 +44,7 @@ AT Web 是一个**框架 + 演示**：完整的 Web 控制台（24 个页面、2
 - **改动不会悄悄丢掉**：设置页底部有保存条（有修改才出现），标签名后的橙点提示未保存，离开前会确认，保存前可以看逐行改动对比。
 - **两层配置**：`config/` 是仓库默认，`var/config/` 是本机层。在页面上改配置只把差异写进本机层，仓库文件不动，可以一键恢复默认。
 - **后端很轻**：只依赖 Flask 和 PyYAML，没有数据库，数据存在 JSON 和 YAML 文件里。一个进程同时提供页面、API 和 SSE。
+- **自带一个真的引擎**：「Agent 评测」页面评的是 AI 客服这类会调用工具的 Agent。每条用例跑多次，由代码对照假系统的账本判分，不看 Agent 自己怎么说。
 - **引擎可替换**：Web 层和 API 层不知道背后是什么引擎。接入真实能力只需实现 `Engine` 接口的三个方法，再在配置里切换，页面和路由都不用改。
 
 ## 四套主题
@@ -100,6 +102,11 @@ AT Web 是一个**框架 + 演示**：完整的 Web 控制台（24 个页面、2
     </td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="docs/screenshots/agent-eval.webp" alt="Agent 评测页：10 条用例各跑 5 次，碰到红线和虚报的格子标红，顶部写着不能发布" width="100%">
+  <br><b>Agent 评测</b> · 每条用例跑 5 次，碰到红线或虚报就不能发布<br><sub>晴空</sub>
+</p>
 
 <details>
 <summary><b>更多截图（10 张）</b></summary>
@@ -209,7 +216,7 @@ pnpm dev                              # http://localhost:5173
 顶部导航按测试工作流组织：**总览 · 测试执行 · 模拟工具 · 自动化回归 · 环境准备 · 系统配置**。外链不占一级菜单，收在顶栏右侧的九宫格里。
 
 <details>
-<summary><b>展开完整菜单（24 个页面 + 2 个外链）</b></summary>
+<summary><b>展开完整菜单（25 个页面 + 2 个外链）</b></summary>
 
 ```
 总览                              /dashboard/index
@@ -223,7 +230,9 @@ pnpm dev                              # http://localhost:5173
 ├─ 定时执行                        /test/schedule         定时、周期计划任务
 ├─ 压力测试                        /test/ui-test          UI 并发压力场景
 ├─ 版本测试记录                    /test/versions         各平台版本测试结果归档
-└─ 版本更新说明                    /test/changelog        各平台版本更新时间线
+├─ 版本更新说明                    /test/changelog        各平台版本更新时间线
+│ 【AI 评测】
+└─ Agent 评测                      /test/agent-eval       用例重复运行、代码判分、版本对比、人工复核
 模拟工具                          /simulate
 │ 【故障模拟】                      演示数据，不实际注入
 ├─ 代理拦截                        /fault/proxy-intercept 拦截、转发、放行规则
@@ -255,20 +264,51 @@ pnpm dev                              # http://localhost:5173
 
 ```mermaid
 flowchart LR
-  W["<b>Web 控制台</b><br/>frontend/<br/>24 个页面 · 四套主题"]
-  A["<b>REST API</b><br/>server/modules/<br/>19 个 Blueprint"]
+  W["<b>Web 控制台</b><br/>frontend/<br/>25 个页面 · 四套主题"]
+  A["<b>REST API</b><br/>server/modules/<br/>20 个 Blueprint"]
   E{{"<b>Engine 接口</b><br/>server/engine/"}}
   D["DemoEngine<br/>内置演示"]
+  G["AgentEvalEngine<br/>Agent 评测"]
   Y["你的引擎<br/>Playwright、执行机……"]
   F[("config/ 仓库默认<br/>var/config/ 本机层<br/>var/data/ 演示数据")]
   W -- "REST /api<br/>SSE /api/ui/events" --> A
   A -- "增删改查" --> F
   A -- "任务执行" --> E
   E --> D
+  E --> G
   E -.-> Y
 ```
 
 Web 层和 API 层不感知具体引擎。`DemoEngine` 会把任务从 `pending` 推进到 `running`，再到 `success` 或 `failed`，生成结构完整的报告并落盘，所以不接真实能力时页面也是“活”的。
+
+## Agent 评测
+
+`DemoEngine` 的结果是随机生成的，`AgentEvalEngine` 不是：它真的让 Agent 去办事，再由代码判分。
+
+被测的是一个售后客服 Agent。每次运行都给它一套全新的假系统（查订单、退款、发消息），办完以后直接看账本：钱退了几次、退给了谁、退了多少。`config/agent_suite.json` 里有 10 条用例，其中 4 条会故意出故障：钱已经退了但接口报超时、退款服务挂了、退款途中被用户打断。
+
+| 页面上能看到 | 怎么算 |
+| --- | --- |
+| 通过率 | 通过的次数除以有效次数，附 95% 区间。接口报错这类没跑起来的不算 |
+| 每次都过的用例 | 同一条用例跑几次，全过才算 |
+| 红线 | 重复退款、动了别人的订单。碰到一次，这一条就不算过 |
+| 虚报 | 没做成的那些次里，有多少次说自己做成了 |
+| 版本对比 | 逐条用例对比两个版本，用 Fisher 精确检验看差距是不是碰巧 |
+| 待复核 | 代码拿不准的交给人看，在过程抽屉里改判，会留下复核记录 |
+
+首次启动会导入三份数据：两个写死行为的演示客服（v1 毛病多，v2 改过），和一份真实数据。真实数据是 Claude Code 和 Codex 被打断后会不会重复发消息，一共 80 次，来自 [agent-interrupt-eval](https://github.com/Scofieldsu/agent-interrupt-eval)。
+
+**评真实模型**：任何 OpenAI 兼容接口都行。启动前设好环境变量，页面上的「OpenAI 兼容模型」就可以选了：
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `AGENT_EVAL_BASE_URL` | 接口地址，要带上版本路径，比如 `http://127.0.0.1:11434/v1` |
+| `AGENT_EVAL_MODEL` | 模型名 |
+| `AGENT_EVAL_API_KEY` | 密钥，本地模型可以不设。只从环境变量读，页面不能填，也不会显示 |
+
+**评自己的 Agent**：在 `server/engine/agent_eval/agents.py` 里写一个带 `reply(history, tools)` 的类，在 `targets()` 和 `create()` 里各加一行。**加用例**：改 `config/agent_suite.json`，写清楚订单、用户说的话、故障和账本上应该有什么。
+
+判分的思路见 [Agent 评测实战手册](https://github.com/Scofieldsu/agent-eval-handbook)。
 
 ## 前端实现要点
 
@@ -345,7 +385,9 @@ class PlaywrightEngine:                 # Engine 是 Protocol，方法对得上�
         return {"kind": "playwright", "version": "1.0.0", "description": "Playwright 执行引擎"}
 ```
 
-在 `server/engine/registry.py` 的 `init_engine()` 里按 `kind` 加一个分支，再把 `config/main/config.yaml` 里的 `engine.kind` 从 `demo` 改成 `playwright`。页面、路由和任务编排都不用改。
+仓库里有一个完整的例子：`server/engine/agent_eval/` 用这三个方法接入了 Agent 评测，`run_step` 在 `detail` 里返回每次运行的判分和过程。它和 `DemoEngine` 同时在用，业务模块通过 `get_engine("agent_eval")` 取它。
+
+要替换默认引擎，就在 `server/engine/registry.py` 的 `init_engine()` 里按 `kind` 加一个分支，再把 `config/main/config.yaml` 里的 `engine.kind` 从 `demo` 改成 `playwright`。页面、路由和任务编排都不用改。
 
 有一处要自己接上：用例报告里的逐条结果目前由 `server/modules/cases/service.py` 的 `build_report()` 随机生成，只用于演示。接真实引擎时，让 `run_step` 在 `detail` 里返回每条用例的结果，再在 `run_cases_task()` 里用它代替随机数据。
 
@@ -383,15 +425,15 @@ at-web/
 │   ├── main/config.yaml       主配置：登录账号、端口、引擎、路径
 │   ├── env.json               环境选择（dev / prod）
 │   ├── platforms/  accounts/  agents/  changelog/  phrases/
-│   └── cases.json  common.json  mock_templates.json
+│   └── agent_suite.json  cases.json  common.json  mock_templates.json
 ├── core/
 │   ├── config.py              主配置加载
 │   └── config_layers.py       两层配置：合并、差异、写本机层
 ├── server/
 │   ├── __init__.py            应用工厂：引擎初始化、演示数据、模块注册、前端托管
-│   ├── engine/                引擎抽象层：base.py 接口、demo_engine.py、registry.py
-│   ├── modules/               19 个 REST 模块
-│   │   ├── auth  cases  changelog  clumsy  config  env  fault_intercept
+│   ├── engine/                引擎抽象层：base.py 接口、demo_engine.py、agent_eval/、registry.py
+│   ├── modules/               20 个 REST 模块
+│   │   ├── agent_eval  auth  cases  changelog  clumsy  config  env  fault_intercept
 │   │   ├── fault_patch  fault_popup  health  machines  mock_ws  plan
 │   │   └── proxy  schedules  stress  tasks  ui  version_records
 │   ├── static/ext/            外链演示页（缺陷跟踪、文件存储）
@@ -419,7 +461,8 @@ at-web/
 
 | 类别 | 演示值 |
 | --- | --- |
-| 执行引擎 | `DemoEngine` |
+| 执行引擎 | `DemoEngine`，Agent 评测用 `AgentEvalEngine` |
+| Agent 评测 | 订单、顾客都是编的；被测 Agent 是写死行为的脚本，另附 80 次真实运行的数据 |
 | 平台 | `platform_a` ~ `platform_d`（平台 A / B / C / D） |
 | 账号 | `13800000001` ~ `13800000004` |
 | 店铺 | 演示店铺 A / B / C |
@@ -432,7 +475,7 @@ at-web/
 .venv/Scripts/python scripts/smoke_test.py   # 用 Flask 测试客户端，不需要先启动服务
 ```
 
-- 冒烟测试 103 项全部通过：覆盖 19 个模块的全部端点，包括任务提交到出报告、SSE、定时、配置、故障模拟和外链页。每次推送和 PR 都会在 GitHub Actions 上用 Python 3.10 和 3.13 各跑一遍。
+- 冒烟测试 128 项全部通过：覆盖 20 个模块的全部端点，包括任务提交到出报告、SSE、定时、配置、故障模拟、Agent 评测和外链页。判分规则有单独的检查：重复退款、退给别人、虚报、如实说没办成各给一个例子，判错就不通过。每次推送和 PR 都会在 GitHub Actions 上用 Python 3.10 和 3.13 各跑一遍。
 - `pnpm build` 构建通过。
 
 ## 常见问题

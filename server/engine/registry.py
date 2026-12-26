@@ -1,14 +1,16 @@
-"""引擎注册 — create_app 初始化时按配置选择引擎实现。"""
+"""引擎注册：create_app 初始化时按配置选择默认引擎，其他引擎按 kind 取用。"""
 from __future__ import annotations
 
+from .agent_eval import AgentEvalEngine
 from .base import Engine
 from .demo_engine import DemoEngine
 
 _engine: Engine | None = None
+_agent_eval = AgentEvalEngine()
 
 
 def init_engine(engine_config) -> None:
-    """按 EngineConfig 初始化全局引擎（仅 demo 一种内置实现）。"""
+    """按 EngineConfig 初始化默认引擎，用例执行、定时任务等都用它（内置 demo 一种实现）。"""
     global _engine
     kind = getattr(engine_config, "kind", "demo")
     if kind == "demo":
@@ -22,7 +24,12 @@ def init_engine(engine_config) -> None:
         raise ValueError(f"未知的引擎类型: {kind}")
 
 
-def get_engine() -> Engine:
+def get_engine(kind: str | None = None) -> Engine:
+    """不传 kind 取默认引擎；"agent_eval" 取 Agent 评测引擎，它不受 engine.kind 影响。"""
+    if kind == "agent_eval":
+        return _agent_eval
+    if kind is not None:
+        raise ValueError(f"未知的引擎类型: {kind}")
     if _engine is None:
         raise RuntimeError("引擎未初始化，请先调用 init_engine()")
     return _engine

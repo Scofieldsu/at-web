@@ -144,6 +144,12 @@ const test: AppRouteModule = {
       meta: { title: '版本更新说明', icon: 'ant-design:file-text-outlined', group: '计划与记录' },
     },
     {
+      path: 'agent-eval',
+      name: 'AgentEval',
+      component: () => import('@/views/platform/AgentEval.vue'),
+      meta: { title: 'Agent 评测', icon: 'ant-design:robot-outlined', group: 'AI 评测' },
+    },
+    {
       // 任务详情：由执行用例/任务记录/定时执行/机器页等跳转进入
       path: 'monitor/:id',
       name: 'DistributedMonitor',

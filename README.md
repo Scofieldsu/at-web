@@ -14,6 +14,8 @@
   <img src="https://img.shields.io/badge/Vben%20Admin-2.11.5-0960bd?style=flat-square" alt="Vben Admin 2.11.5">
   <img src="https://img.shields.io/badge/Flask-3-000000?style=flat-square&logo=flask&logoColor=white" alt="Flask 3">
   <img src="https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
+  <a href="https://github.com/Scofieldsu/at-web/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Scofieldsu/at-web/ci.yml?branch=main&style=flat-square&label=smoke%20test" alt="冒烟测试状态"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p>
@@ -41,7 +43,7 @@ AT Web 是一个**框架 + 演示**：完整的 Web 控制台（24 个页面、2
 - **改动不会悄悄丢掉**：设置页底部有保存条（有修改才出现），标签名后的橙点提示未保存，离开前会确认，保存前可以看逐行改动对比。
 - **两层配置**：`config/` 是仓库默认，`var/config/` 是本机层。在页面上改配置只把差异写进本机层，仓库文件不动，可以一键恢复默认。
 - **后端很轻**：只依赖 Flask 和 PyYAML，没有数据库，数据存在 JSON 和 YAML 文件里。一个进程同时提供页面、API 和 SSE。
-- **引擎可替换**：Web 层和 API 层不知道背后是什么引擎。接入真实能力只需实现 `Engine` 接口，再在配置里切换，页面和路由都不用改。
+- **引擎可替换**：Web 层和 API 层不知道背后是什么引擎。接入真实能力只需实现 `Engine` 接口的三个方法，再在配置里切换，页面和路由都不用改。
 
 ## 四套主题
 
@@ -312,21 +314,40 @@ Web 层和 API 层不感知具体引擎。`DemoEngine` 会把任务从 `pending`
 
 ### 接入执行引擎
 
-`server/engine/base.py` 定义了接口：`submit / run / cancel / logs / plan_steps / run_step`。以接入 Playwright 为例：
+`server/engine/base.py` 里的 `Engine` 协议只有三个方法：
+
+| 方法 | 作用 | 返回 |
+| --- | --- | --- |
+| `plan_steps(target)` | 把一次执行拆成步骤。`target` 里有 `type`、`platform`、`cases` 等 | `list[EngineStep]` |
+| `run_step(step, ctx)` | 执行一个步骤。`ctx` 里有 `task_id`、`platform`、`cancel_event` 等 | `{"success": bool, "detail": Any}` |
+| `engine_info()` | 引擎的类型、版本和说明 | `dict` |
+
+提交、排队、取消和任务状态由 `server/modules/tasks` 的 `TaskScheduler` 负责，日志和报告由各业务模块写，引擎都不用管。用户点取消时，`ctx["cancel_event"]` 会被置位，耗时长的步骤要自己检查它并尽快返回。
+
+以接入 Playwright 为例：
 
 ```python
 # server/engine/playwright_engine.py
-from .base import Engine
+from .base import EngineStep
 
-class PlaywrightEngine(Engine):
-    def plan_steps(self, payload):   # 把任务拆成可执行步骤
-        ...
 
-    def run_step(self, step, ctx):   # 执行单步，返回 {"success": ..., "detail": ...}
-        ...
+class PlaywrightEngine:                 # Engine 是 Protocol，方法对得上就行，不需要继承
+    def plan_steps(self, target):
+        return [EngineStep(name=case, desc=f"执行 {case}") for case in target.get("cases", [])]
+
+    def run_step(self, step, ctx):
+        if ctx["cancel_event"].is_set():
+            return {"success": False, "detail": "cancelled"}
+        ...                             # 在这里驱动浏览器
+        return {"success": True, "detail": f"{step.name} 通过"}
+
+    def engine_info(self):
+        return {"kind": "playwright", "version": "1.0.0", "description": "Playwright 执行引擎"}
 ```
 
-在 `server/engine/registry.py` 里按 `kind` 分发到新引擎，再把 `config/main/config.yaml` 里的 `engine.kind` 从 `demo` 改成新引擎的名字。页面和 API 都不用改。
+在 `server/engine/registry.py` 的 `init_engine()` 里按 `kind` 加一个分支，再把 `config/main/config.yaml` 里的 `engine.kind` 从 `demo` 改成 `playwright`。页面、路由和任务编排都不用改。
+
+有一处要自己接上：用例报告里的逐条结果目前由 `server/modules/cases/service.py` 的 `build_report()` 随机生成，只用于演示。接真实引擎时，让 `run_step` 在 `detail` 里返回每条用例的结果，再在 `run_cases_task()` 里用它代替随机数据。
 
 ### 新增一个平台
 
@@ -343,7 +364,7 @@ class PlaywrightEngine(Engine):
 1. 在 `frontend/src/views/platform/` 下建页面；
 2. 在 `frontend/src/router/routes/modules/platform.ts` 加路由，菜单按 meta 自动生成；
 3. 颜色只用主题令牌，比如 `var(--bg-card)`、`var(--text-secondary)`、`var(--hue-blue-text)`；
-4. 需要后端时加 `server/modules/<name>/__init__.py`，并在 `server/__init__.py` 注册 Blueprint。
+4. 需要后端时加 `server/modules/<name>/__init__.py`，在里面定义名为 `bp` 的 Blueprint，启动时会自动发现并注册。
 
 ### 换成数据库
 
@@ -411,7 +432,7 @@ at-web/
 .venv/Scripts/python scripts/smoke_test.py   # 用 Flask 测试客户端，不需要先启动服务
 ```
 
-- 冒烟测试 103 项全部通过：覆盖 19 个模块的全部端点，包括任务提交到出报告、SSE、定时、配置、故障模拟和外链页。
+- 冒烟测试 103 项全部通过：覆盖 19 个模块的全部端点，包括任务提交到出报告、SSE、定时、配置、故障模拟和外链页。每次推送和 PR 都会在 GitHub Actions 上用 Python 3.10 和 3.13 各跑一遍。
 - `pnpm build` 构建通过。
 
 ## 常见问题
@@ -443,3 +464,7 @@ Vben 脚手架的严格 `vue-tsc` 检查在框架自带组件里有一批既有�
 ## 致谢
 
 前端基于 [Vben Admin](https://github.com/vbenjs/vue-vben-admin) 2.11.5 和 [Ant Design Vue](https://antdv.com)。
+
+## 许可证
+
+[MIT](LICENSE)。`frontend/` 基于 Vben Admin，保留了它的 [MIT 许可证](frontend/LICENSE)。
